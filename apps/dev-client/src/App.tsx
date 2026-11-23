@@ -44,6 +44,7 @@ import { terminalIdentity } from './terminal-identity.js';
 import { saveTabState, loadTabState, type PersistedTabState } from './session-persistence.js';
 import { clearPaneState, loadPaneState, savePaneState, type PersistedPane } from './pane-persistence.js';
 import { attachHangulComposer, isIosDevice } from './ios-hangul-input.js';
+import { attachInput, findAttachHost, parseAttachRequest, REMOTEDECK_READY_TYPE, type AttachRequest } from './workbench-attach.js';
 import { PASTE_IMAGE_DIR, PASTE_IMAGE_MAX_BYTES, bufferText, copyText, imageFilesFrom, isPasteShortcut, parseOsc52, pasteCarriesImage, pasteImageName, readClipboard } from './terminal-clipboard.js';
 
 const DEV_DIRECT = import.meta.env.VITE_REMOTEDECK_MODE === 'direct';
@@ -187,6 +188,8 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const termEl = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
   const hostNameRef = useRef(host.name);
+  // 2026-11-23: Workbench attach — typed once, on the first connect only.
+  const initialInputRef = useRef(tab.initialInput ?? '');
   const wsRef = useRef<WebSocket | null>(null);
   const sessionIdRef = useRef(tab.sessionId ?? '');
   const closedSshSessionIdsRef = useRef(new Set<string>());
@@ -506,7 +509,9 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     const socket = client.connectSession(id, ticket.ticket);
     if (!mountedRef.current) { try { socket.close(); } catch { /* already closed */ } return; }
     adoptSocket(wsRef, socket);
-    socket.onopen = () => { const wasReconnect = attemptRef.current > 0; if (wasReconnect) notifyRef.current('다시 연결되었습니다'); attemptRef.current = 0; autoRecreateRef.current = false; heartbeat.start(); setSshState('attached'); setSshStatus('SSH 연결됨'); termRef.current?.reset(); termRef.current?.writeln(`[${hostNameRef.current} 연결됨]`); ctrlRef.current?.fitNow(); };
+    socket.onopen = () => { const wasReconnect = attemptRef.current > 0; if (wasReconnect) notifyRef.current('다시 연결되었습니다'); attemptRef.current = 0; autoRecreateRef.current = false; heartbeat.start(); setSshState('attached'); setSshStatus('SSH 연결됨'); termRef.current?.reset(); termRef.current?.writeln(`[${hostNameRef.current} 연결됨]`); ctrlRef.current?.fitNow();
+      const initialInput = initialInputRef.current; initialInputRef.current = '';
+      if (initialInput) socket.send(JSON.stringify({ type: 'input', data: { data: initialInput } })); };
     socket.onmessage = (event) => {
       heartbeat.touch();
       try {
@@ -920,7 +925,25 @@ export function App() {
   }, []);
   useEffect(() => { if (layout === 'desktop') setDrawerOpen(false); }, [layout]);
   useEffect(() => { if (drawerOpen) drawerRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus({ preventScroll: true }); }, [drawerOpen]);
-  const openHost = (host: Host) => { setRecent((current) => { const next = touchRecent(current, host.id, Date.now()); saveRecent(next); return next; }); setSelectedHostId(host.id); const ordinal = (hostOrdinals.current.get(host.id) ?? 0) + 1; hostOrdinals.current.set(host.id, ordinal); tabCounter.current += 1; setTabs((current) => addWorkspaceTab(current, { id: `workspace-${tabCounter.current}`, hostId: host.id, label: `${host.name} · ${ordinal}` })); setDrawerOpen(false); drawerButtonRef.current?.focus(); };
+  const openHost = (host: Host, initialInput?: string) => { setRecent((current) => { const next = touchRecent(current, host.id, Date.now()); saveRecent(next); return next; }); setSelectedHostId(host.id); const ordinal = (hostOrdinals.current.get(host.id) ?? 0) + 1; hostOrdinals.current.set(host.id, ordinal); tabCounter.current += 1; setTabs((current) => addWorkspaceTab(current, { id: `workspace-${tabCounter.current}`, hostId: host.id, label: `${host.name} · ${ordinal}`, ...(initialInput ? { initialInput } : {}) })); setDrawerOpen(false); drawerButtonRef.current?.focus(); };
+  // 2026-11-23: Workbench "터미널에서 이어가기" — the embedding Workbench (same origin)
+  // asks for a tab on a saved host that attaches to its tmux session. Tell it we listen.
+  const [pendingAttach, setPendingAttach] = useState<AttachRequest | null>(null);
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => { const request = parseAttachRequest(event, window.location.origin); if (request) setPendingAttach(request); };
+    window.addEventListener('message', onMessage);
+    if (window.parent !== window) window.parent.postMessage({ type: REMOTEDECK_READY_TYPE }, window.location.origin);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+  useEffect(() => {
+    if (!pendingAttach || catalogState === 'loading') return;
+    setPendingAttach(null);
+    const host = catalogState === 'ready' ? findAttachHost(hosts, pendingAttach) : null;
+    if (!host) { window.alert(`${pendingAttach.user}@${pendingAttach.hostname} 호스트가 RemoteDeck에 없어 tmux 세션 ${pendingAttach.session}에 붙지 못했습니다.`); return; }
+    openHost(host, attachInput(pendingAttach));
+    // openHost only reads refs and setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingAttach, catalogState, hosts]);
   // One tap opens the host: an existing tab is re-activated, otherwise a new one opens.
   // The ＋ button opens an additional tab for the same host.
   const selectHost = (host: Host) => {

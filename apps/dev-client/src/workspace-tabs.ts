@@ -8,6 +8,8 @@ export interface WorkspaceTab {
   label: string;
   sessionId: string | null;
   sftpSessionId: string | null;
+  /** Typed once when the tab's first shell connects (Workbench attach); never persisted. */
+  initialInput?: string;
 }
 
 export interface WorkspaceTabsState {
