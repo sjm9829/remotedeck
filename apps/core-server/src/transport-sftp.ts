@@ -15,7 +15,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import type { Readable } from 'node:stream';
+import { PassThrough, type Readable } from 'node:stream';
 import type { SFTPWrapper, Stats } from 'ssh2';
 import type { SftpTransport, SftpHandle, DirEntry, FileStat, SftpUploadOptions, RemoteFileType, TransportTarget } from '@remotedeck/core';
 import { parentPath } from '@remotedeck/core';
@@ -31,6 +31,42 @@ function mapSftpStatus(code: number, fallback: string): Error {
     case STATUS_PERMISSION_DENIED: return Object.assign(new Error(fallback + ': permission denied'), { code: 'permission_denied' });
     default: return Object.assign(new Error(fallback || 'sftp_failure'), { code: 'sftp_failure' });
   }
+}
+
+/**
+ * Wrap a raw SFTP read stream for a download. Two guarantees over the raw stream:
+ *  1. Mid-download errors propagate to the consumer (out.destroy) instead of being
+ *     swallowed — a swallowed error produced a silently truncated 200 response.
+ *  2. On normal EOF the transferred byte count is verified against the size lstat'ed
+ *     at open time; a short read fails with `download_truncated` (fail-closed).
+ * The wrapper also stops the underlying read when the consumer aborts (out closed
+ * before completion), so an aborted download does not keep pulling remote data.
+ */
+export function integrityCheckedDownload(rs: Readable, expectedSize: number | null): Readable {
+  const out = new PassThrough();
+  let bytes = 0;
+  let done = false;
+  const fail = (e: Error): void => {
+    if (done) return;
+    done = true;
+    out.destroy(e);
+  };
+  rs.on('data', (chunk: Buffer) => { bytes += chunk.length; });
+  rs.on('end', () => {
+    if (done) return;
+    done = true;
+    if (expectedSize !== null && bytes !== expectedSize) {
+      out.destroy(Object.assign(new Error(`download truncated: got ${bytes} of ${expectedSize} bytes`), { code: 'download_truncated' }));
+      return;
+    }
+    out.end();
+  });
+  rs.on('error', fail);
+  out.on('close', () => {
+    if (!done) { done = true; rs.destroy(); }
+  });
+  rs.pipe(out);
+  return out;
 }
 
 function typeFromPerms(perms: number): RemoteFileType {
@@ -341,18 +377,17 @@ class SftpHandleImpl extends EventEmitter implements SftpHandle {
   async download(path: string): Promise<Readable> {
     this.assertOpen();
     // Canonical resolution of the exact existing object (fail-closed), then lstat.
+    // The lstat targets the CANONICAL path: for a symlink it yields the target's
+    // real type and size (what createReadStream will actually serve), so the
+    // integrity check below compares against the bytes that will be transferred.
     await this.requireExistingWithinRoot(path);
-    const st = await this.lstatRaw(path);
+    const canonical = await this.realpathRaw(path);
+    const st = await this.lstatRaw(canonical);
     const type = typeFromPerms(st.mode ?? 0);
     if (type === 'directory')
       throw Object.assign(new Error('path is a directory'), { code: 'not_a_file' });
-    const canonical = await this.realpathRaw(path);
     const rs = this.sftp.createReadStream(canonical) as unknown as Readable;
-    // The consumer (for-await) drives the stream; a connection-level error
-    // (e.g. "No response from server") after the handle closes must not surface
-    // as an unhandled 'error' once the consumer is done.
-    rs.on('error', () => undefined);
-    return rs;
+    return integrityCheckedDownload(rs, typeof st.size === 'number' ? st.size : null);
   }
 
   close(): void {

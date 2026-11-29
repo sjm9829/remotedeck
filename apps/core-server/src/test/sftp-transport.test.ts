@@ -74,7 +74,7 @@ function seedFs(): Map<string, any> {
   return m;
 }
 
-async function buildHarness(opts: { trusted?: boolean; seed?: Map<string, any>; idleMs?: number; failWriteAfter?: number } = {}): Promise<Harness> {
+async function buildHarness(opts: { trusted?: boolean; seed?: Map<string, any>; idleMs?: number; failWriteAfter?: number; failReadAfter?: number } = {}): Promise<Harness> {
   const host = genRsaKey();
   const hostKeyPem = host.privateKey.export({ type: 'pkcs1', format: 'pem' }) as string;
   const user = genRsaKey();
@@ -85,7 +85,7 @@ async function buildHarness(opts: { trusted?: boolean; seed?: Map<string, any>; 
 
   const fixture = await startSftpFixture({
     hostKeyPem, hostKeyWire, userKeyBlob, username: USERNAME, password: PASSWORD,
-    root: '/root', seed: opts.seed ?? seedFs(), failWriteAfter: opts.failWriteAfter,
+    root: '/root', seed: opts.seed ?? seedFs(), failWriteAfter: opts.failWriteAfter, failReadAfter: opts.failReadAfter,
   });
   const store = new MemoryStore(MASTER_KEY);
   const cred = store.createCredential({ name: 'pw', type: 'password', secret: PASSWORD, keyPath: null });
@@ -587,5 +587,32 @@ describe('sftp upload: source abort + premature write-stream close', () => {
     assert.ok(!harness.fixture.fs.has('/root/fail.bin'), 'destination must not be (atomically) created');
     await harness.manager.dispose();
     await harness.fixture.stop();
+  });
+});
+
+describe('sftp download integrity: mid-download read failure', () => {
+  it('a failed mid-download READ rejects the download instead of yielding truncated data', async () => {
+    const big = Buffer.alloc(256 * 1024, 0xab);
+    const h = await buildHarness({
+      trusted: true,
+      failReadAfter: 1,
+      seed: new Map([['/root/big.bin', { type: 'file', data: big, target: '' }]]),
+    });
+    try {
+      const id = await createReady(h);
+      const parts: Buffer[] = [];
+      let outcome = 'RESOLVED';
+      try {
+        for await (const c of await h.manager.download(id, 'big.bin')) parts.push(c as Buffer);
+      } catch (e) {
+        outcome = 'REJECTED: ' + (e as Error).message;
+      }
+      const bytes = Buffer.concat(parts).length;
+      assert.ok(outcome.startsWith('REJECTED'), `download must fail on a mid-download error, not deliver a truncated file (outcome=${outcome}, bytes=${bytes}/${big.length})`);
+      assert.ok(bytes < big.length, 'the failure must have occurred before the full file was served');
+    } finally {
+      await h.manager.dispose();
+      await h.fixture.stop();
+    }
   });
 });

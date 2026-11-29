@@ -111,13 +111,18 @@ app.post('/api/sftp/sessions/:id/trust', async (req, reply) => {
     });
   });
 
-  // Download: stream the remote file to the response (bounded memory).
+  // Download: stream the remote file to the response (bounded memory). A stat
+  // first gives regular files an exact Content-Length, so a truncated transfer
+  // is detectable by the client even before the stream-level integrity check
+  // (the transport fails the stream on a short read or mid-download error).
   app.get('/api/sftp/sessions/:id/download', async (req, reply) => {
     const { id } = req.params as { id: string };
     const q = req.query as { path?: string };
     if (!q.path) throw httpError('path is required', 'bad_request', 400);
+    const stat = await sftpManager.stat(id, q.path);
     const stream = await sftpManager.download(id, q.path);
     reply.header('content-type', 'application/octet-stream');
+    if (stat.type === 'file') reply.raw.setHeader('content-length', stat.size);
     stream.on('error', (e: any) => { try { reply.raw.destroy(e); } catch { /* */ } });
     stream.pipe(reply.raw);
     return reply;

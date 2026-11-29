@@ -17,8 +17,8 @@ export interface SftpFixtureHandle {
   port: number;
   fingerprint: string; // padded (raw) host-key fingerprint; compare padding-insensitively
   fs: Map<string, MemFsNode>;
-  /** Live SFTP write counters (streaming + temp-cleanup assertions). */
-  state: { writes: number; tempWrites: string[] };
+  /** Live SFTP write/read counters (streaming + temp-cleanup assertions). */
+  state: { writes: number; reads: number; tempWrites: string[] };
 }
 
 const TYPE_DIR = 0o40000;
@@ -72,6 +72,13 @@ export interface SftpFixtureOptions {
    * write-stream 'close' with the Writable marked errored, not an 'error').
    */
   failWriteAfter?: number;
+  /**
+   * Fail READ operations once more than this many reads have been served
+   * (return SFTP_FAILURE). 0/undefined = never fail. Used to exercise the
+   * mid-download error path: the ssh2 read stream surfaces the failure and the
+   * download must fail, not deliver a silently truncated file.
+   */
+  failReadAfter?: number;
 }
 
 export async function startSftpFixture(opts: SftpFixtureOptions): Promise<SftpFixtureHandle> {
@@ -88,7 +95,7 @@ export async function startSftpFixture(opts: SftpFixtureOptions): Promise<SftpFi
     handles.set(h, { kind, path, read: false, pos: 0 });
     return Buffer.from(h);
   };
-  const state = { writes: 0, tempWrites: [] as string[] };
+  const state = { writes: 0, reads: 0, tempWrites: [] as string[] };
 
   // Realpath that follows symlinks in every component (so an intermediate symlink
   // pointing outside the root is resolved, enabling fail-closed escape checks).
@@ -240,6 +247,9 @@ export async function startSftpFixture(opts: SftpFixtureOptions): Promise<SftpFi
           sftp.on('READ', (id: number, h: Buffer, off: number, len: number) => {
             const rec = handles.get(h.toString());
             if (!rec) return status(id, 2);
+            // Optional read failure (exercises the mid-download truncation path).
+            if (opts.failReadAfter !== undefined && state.reads > opts.failReadAfter) return status(id, 4); // SFTP_FAILURE
+            state.reads++;
             const node = fs.get(rec.path);
             if (!node) return status(id, 2);
             const end = off + len;

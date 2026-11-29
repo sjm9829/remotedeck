@@ -9,10 +9,46 @@ import { WS_SUBPROTOCOL_PREFIX, type WsMessage } from '@remotedeck/protocol';
 /** How often the server pings each terminal socket; a socket that misses one full cycle is dropped. */
 export const WS_HEARTBEAT_INTERVAL_MS = 30_000;
 
+/**
+ * Slow-consumer guard: if a socket's outbound send buffer exceeds this many bytes
+ * (viewer on a stalled link, closed laptop waking late), the output batcher alone
+ * cannot bound memory — the ws queue would grow without limit. Terminating the
+ * socket runs the normal close path (detach), the session's RingBuffer keeps the
+ * scrollback, and the client reconnects and replays it.
+ */
+export const WS_MAX_BUFFERED_BYTES = 1_048_576;
+
 export interface HeartbeatSocket {
   ping(): void;
   terminate(): void;
   on(event: 'pong' | 'close', listener: () => void): unknown;
+}
+
+/** Minimal send-side surface of a ws socket, for the backpressure guard (and its tests). */
+export interface SendSocket {
+  readonly readyState: number;
+  readonly bufferedAmount: number;
+  send(data: string): void;
+  terminate(): void;
+}
+
+/** ws readyState value for an open socket. */
+const WS_OPEN = 1;
+
+/**
+ * Build the attachment `send` with a slow-consumer bound. Frames are dropped (and
+ * the socket terminated) once the outbound buffer exceeds WS_MAX_BUFFERED_BYTES —
+ * never silently enqueued without limit.
+ */
+export function makeBackpressureSend(ws: SendSocket, maxBufferedBytes = WS_MAX_BUFFERED_BYTES): (msg: unknown) => void {
+  return (msg) => {
+    if (ws.readyState !== WS_OPEN) return;
+    if (ws.bufferedAmount > maxBufferedBytes) {
+      try { ws.terminate(); } catch { /* already gone */ }
+      return;
+    }
+    ws.send(JSON.stringify(msg));
+  };
 }
 
 /**
@@ -54,7 +90,7 @@ export function attachWebSocketServer(app: FastifyInstance, deps: { manager: Ses
     const attachment: Attachment = {
       id: req.socket.remotePort?.toString() ?? Math.random().toString(36).slice(2),
       role: info.role,
-      send: (msg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); },
+      send: makeBackpressureSend(ws),
       close: (code, reason) => { try { ws.close(code, reason); } catch {} },
     };
     startWsHeartbeat(ws);
