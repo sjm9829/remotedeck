@@ -13,6 +13,7 @@ import { registerRoutes } from './routes.js';
 import { attachWebSocketServer as attachWs } from './ws.js';
 import { constantTimeTokenEquals, extractBearer } from './auth.js';
 import { createLivenessChecker } from './liveness.js';
+import { createSessionMetrics } from './metrics.js';
 import { Ssh2Transport } from './transport-ssh2.js';
 
 export const HEALTH_PATH = '/healthz';
@@ -79,7 +80,7 @@ export function createApp(deps: AppDeps, opts: { logger?: boolean; idleTimeoutMs
 
   app.get(HEALTH_PATH, async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
   const livenessTransport = deps.livenessTransport ?? new Ssh2Transport({ readyTimeoutMs: 3_000 });
-  registerRoutes(app, { store, manager, ticketStore, startTime: Date.now(), version: VERSION, checkHost: createLivenessChecker(livenessTransport) });
+  registerRoutes(app, { store, manager, ticketStore, startTime: Date.now(), version: VERSION, checkHost: createLivenessChecker(livenessTransport), sessionMetrics: createSessionMetrics((id) => manager.getShell(id)) });
   registerSftpRoutes(app, { sftpManager });
 
   const attachWebSocketServer = attachWs(app, { manager, ticketStore });

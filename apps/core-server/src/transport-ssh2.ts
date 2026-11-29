@@ -12,6 +12,24 @@ class SshShellHandle extends EventEmitter implements ShellHandle {
   constructor(private readonly conn: Client, private readonly stream: any) { super(); }
   write(data: string): void { if (!this.closed) this.stream.write(data); }
   resize(rows: number, cols: number): void { if (!this.closed) this.stream.setWindow(rows, cols, 0, 0); }
+  /** One-shot command on the session's own connection (separate exec channel). */
+  exec(command: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      if (this.closed) { const e = new Error('session is closed'); (e as any).code = 'session_closed'; reject(e); return; }
+      this.conn.exec(command, (err: any, s: any) => {
+        if (err) { reject(err); return; }
+        let out = '';
+        const timer = setTimeout(() => {
+          try { s.close(); } catch { /* already closed */ }
+          const e = new Error('metrics command timed out'); (e as any).code = 'timeout'; reject(e);
+        }, 10_000);
+        s.on('data', (d: Buffer) => { out += d.toString('utf8'); });
+        s.stderr.resume(); // command output only; stderr would only duplicate diagnostics
+        s.on('error', (e: any) => { clearTimeout(timer); reject(e); });
+        s.on('close', () => { clearTimeout(timer); resolve(out); });
+      });
+    });
+  }
   close(): void {
     if (this.closed) return;
     this.closed = true;

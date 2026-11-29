@@ -91,3 +91,28 @@ export interface AuditLog {
   data: string | null;
   createdAt: string;
 }
+
+/** Usage of one mounted filesystem, in percent used. */
+export interface HostDiskUsage {
+  mount: string;
+  percent: number;
+}
+
+/**
+ * Server resource metrics collected over the session's SSH connection
+ * (one-shot /proc + df read). All fields are best-effort: a server that
+ * does not expose a data source leaves it null and the UI hides the segment.
+ */
+export interface HostMetrics {
+  /** Whole-system CPU utilization in percent (0-100) from a 1s /proc/stat delta. */
+  cpuPercent: number | null;
+  memTotalBytes: number | null;
+  memUsedBytes: number | null;
+  /** Download rate over the sampled second, bytes/s summed over non-loopback interfaces. */
+  netRxBytesPerSec: number | null;
+  /** Upload rate over the sampled second, bytes/s summed over non-loopback interfaces. */
+  netTxBytesPerSec: number | null;
+  uptimeSeconds: number | null;
+  disks: HostDiskUsage[];
+  sampledAt: string;
+}

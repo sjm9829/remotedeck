@@ -11,9 +11,20 @@
 //   7. App renders token/API-base inputs when mode='direct'
 
 import { describe, it, expect, vi } from 'vitest';
-import { resolveConfig } from '../config.js';
+import { isEmbeddedFrame, resolveConfig } from '../config.js';
 
 // ── resolveConfig unit tests (imports the real implementation) ───────────────
+
+describe('isEmbeddedFrame()', () => {
+  it('is false for a standalone window (self is top)', () => {
+    const win = { self: {}, top: null as unknown };
+    win.top = win.self;
+    expect(isEmbeddedFrame(win)).toBe(false);
+  });
+  it('is true inside an embed iframe (self differs from top)', () => {
+    expect(isEmbeddedFrame({ self: {}, top: {} })).toBe(true);
+  });
+});
 
 describe('resolveConfig()', () => {
   it('explicit direct mode → mode=direct, baseUrl empty', () => {
@@ -94,6 +105,7 @@ describe('App credential UI (renderToString)', () => {
     for (const k of Object.keys(import.meta.env)) delete (import.meta.env as any)[k];
     Object.assign(import.meta.env, env);
     vi.doMock('../config.js', () => ({
+      isEmbeddedFrame: () => false,
       resolveConfig: () =>
         env.VITE_REMOTEDECK_MODE === 'direct'
           ? { mode: 'direct', baseUrl: '' }

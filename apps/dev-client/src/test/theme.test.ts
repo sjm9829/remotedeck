@@ -8,10 +8,8 @@ describe('theme', () => {
     expect(resolveTheme('system', true)).toBe('light');
     expect(resolveTheme('system', false)).toBe('dark');
   });
-  it('gives the terminal a white ground with darker ANSI colours in light', () => {
-    const light = terminalTheme('light');
-    expect(light.background).toBe('#ffffff');
-    expect(light.yellow).not.toBe(undefined);
-    expect(terminalTheme('dark').background).not.toBe('#ffffff');
+  it('keeps the terminal black regardless of the app theme', () => {
+    expect(terminalTheme().background).toBe('#111113');
+    expect(terminalTheme().foreground).toBe('#ececee');
   });
 });

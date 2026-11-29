@@ -68,3 +68,48 @@ export function groupHosts<T extends Pick<Host, 'tags'>>(hosts: readonly T[]): H
 export function folderNames(hosts: readonly Pick<Host, 'tags'>[]): string[] {
   return groupHosts(hosts).folders.map((folder) => folder.name);
 }
+
+/**
+ * Which folders are folded in the host list. `all` is the first-visit default:
+ * with no saved preference every folder starts collapsed; the first toggle
+ * pins an explicit set, which is what gets persisted.
+ */
+export interface FolderCollapse {
+  all: boolean;
+  names: ReadonlySet<string>;
+}
+
+export function initialFolderCollapse(saved: readonly string[] | null): FolderCollapse {
+  return saved === null ? { all: true, names: new Set() } : { all: false, names: new Set(saved) };
+}
+
+export function isFolderCollapsed(state: FolderCollapse, name: string): boolean {
+  return state.all || state.names.has(name);
+}
+
+/** Toggle one folder; `allNames` is every folder in the list (leaving all-collapsed mode pins the others). */
+export function toggleFolderCollapse(state: FolderCollapse, name: string, allNames: readonly string[]): FolderCollapse {
+  if (!isFolderCollapsed(state, name)) {
+    const names = new Set(state.names);
+    names.add(name);
+    return { all: false, names };
+  }
+  if (!state.all) {
+    const names = new Set(state.names);
+    names.delete(name);
+    return { all: false, names };
+  }
+  const names = new Set(allNames);
+  names.delete(name);
+  return { all: false, names };
+}
+
+/** Expand one folder (a host was dropped into / renamed inside it) without touching the others. */
+export function expandFolderCollapse(state: FolderCollapse, name: string, allNames: readonly string[]): FolderCollapse {
+  return isFolderCollapsed(state, name) ? toggleFolderCollapse(state, name, allNames) : state;
+}
+
+/** The persisted form: an explicit collapsed-name list (all-collapsed mode saves nothing yet). */
+export function collapsedFolderNames(state: FolderCollapse): string[] {
+  return state.all ? [] : [...state.names];
+}

@@ -78,9 +78,14 @@ export function saveSidebarHidden(hidden: boolean): void {
   writePrefs({ sidebarHidden: hidden });
 }
 
-export function loadCollapsedFolders(): string[] {
+/**
+ * The saved collapsed-folder names, or null when the user never touched them —
+ * null lets the list apply its first-visit default (every folder collapsed),
+ * like loadSidebarHidden's closed-by-default rule.
+ */
+export function loadCollapsedFolders(): string[] | null {
   const { collapsedFolders } = readPrefs();
-  return Array.isArray(collapsedFolders) ? collapsedFolders.filter((name): name is string => typeof name === 'string') : [];
+  return Array.isArray(collapsedFolders) ? collapsedFolders.filter((name): name is string => typeof name === 'string') : null;
 }
 
 export function saveCollapsedFolders(names: readonly string[]): void {

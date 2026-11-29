@@ -4,8 +4,9 @@ import type { SessionManager } from '@remotedeck/core/session/manager';
 import type { TicketStore } from '@remotedeck/core/ticket';
 import { v4 as uuidv4 } from 'uuid';
 import type { LivenessChecker } from './liveness.js';
+import type { SessionMetricsProvider } from './metrics.js';
 
-export interface RouteDeps { store: Store; manager: SessionManager; ticketStore: TicketStore; startTime: number; version: string; checkHost: LivenessChecker; }
+export interface RouteDeps { store: Store; manager: SessionManager; ticketStore: TicketStore; startTime: number; version: string; checkHost: LivenessChecker; sessionMetrics: SessionMetricsProvider; }
 
 const CRED_TYPES = new Set(['key', 'password', 'agent']);
 const FINGERPRINT_RE = /^SHA256:[A-Za-z0-9+/=]+$/;
@@ -15,7 +16,7 @@ function fail(reply: FastifyReply, status: number, code: string, message: string
 }
 
 export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
-  const { store, manager, ticketStore, startTime, version, checkHost } = deps;
+  const { store, manager, ticketStore, startTime, version, checkHost, sessionMetrics } = deps;
 
   app.get('/api/status', async () => {
     const c = store.statusCounts();
@@ -170,5 +171,13 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     if (!store.getSession(req.params.id)) return fail(reply, 404, 'not_found', 'session not found');
     const t = ticketStore.issue(req.params.id, role);
     return { data: { ticket: t.value, sessionId: t.sessionId, role: t.role, expiresAt: new Date(t.expiresAt).toISOString() } };
+  });
+
+  // Server resource metrics over the session's SSH connection (read-only one-shot
+  // command, server-side TTL cache). `data: null` means unavailable (non-Linux host,
+  // shell gone) and the client hides the metric segments.
+  app.get<{ Params: { id: string } }>('/api/sessions/:id/metrics', async (req, reply) => {
+    if (!store.getSession(req.params.id)) return fail(reply, 404, 'not_found', 'session not found');
+    return { data: await sessionMetrics(req.params.id) };
   });
 }

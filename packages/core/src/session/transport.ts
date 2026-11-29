@@ -14,6 +14,12 @@ export interface ShellHandle extends EventEmitter {
   resize(rows: number, cols: number): void;
   close(): void;
   readonly closed: boolean;
+  /**
+   * Run a one-shot command on the session's SSH connection (a separate exec
+   * channel, NOT the interactive PTY). Optional: only transports with a real
+   * connection support it (used for session metrics polling).
+   */
+  exec?(command: string): Promise<string>;
 }
 
 /**

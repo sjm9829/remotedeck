@@ -1,4 +1,4 @@
-import { onThemeChange, terminalTheme } from './theme.js';
+import { terminalTheme } from './theme.js';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent as ReactDragEvent, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -6,7 +6,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { RemoteDeckClient } from '@remotedeck/client-sdk';
-import type { Credential, Host } from '@remotedeck/types';
+import type { Credential, Host, HostMetrics } from '@remotedeck/types';
 import { resolveConfig } from './config.js';
 import { createResizeController, type ResizeController } from './terminal-controller.js';
 import { adoptSocket, closeSocketRef } from './socket-slot.js';
@@ -16,25 +16,25 @@ import { trustPendingSession, type PendingSshTrust } from './ssh-trust-flow.js';
 import { activateMostRecentHostTab, activateWorkspaceTab, addWorkspaceTab, closeWorkspaceTab, createWorkspaceTabsState, setWorkspaceTabSession, type WorkspaceTab, type WorkspaceTabsState } from './workspace-tabs.js';
 import { MAX_AUTO_ATTEMPTS, backoffMs, classifyClose, isSessionGoneError, isTerminalSessionState } from './reconnect-policy.js';
 import { createHeartbeat } from './heartbeat.js';
-import { folderNames, folderOf, groupHosts, normalizeFolderName, renameFolderTag, setFolderTag, visibleTags } from './host-folders.js';
+import { collapsedFolderNames, expandFolderCollapse, folderNames, folderOf, groupHosts, initialFolderCollapse, isFolderCollapsed, normalizeFolderName, renameFolderTag, setFolderTag, toggleFolderCollapse, visibleTags, type FolderCollapse } from './host-folders.js';
 import { hasArchivedTag, hostLiveStates, needsCloseConfirm, setArchivedTag, sortHosts } from './host-order.js';
 import { loadRecent, saveRecent, touchRecent, welcomeRecentHosts, type RecentMap } from './host-recent.js';
 import { FONT_MAX, FONT_MIN, TERMINAL_FONT_FAMILY, TERMINAL_SCROLLBACK, defaultFontSize, loadCollapsedFolders, loadDock, loadFontSize, loadSidebarHidden, saveCollapsedFolders, saveDock, saveFontSize, saveSidebarHidden, stepFontSize, type SftpDock } from './terminal-prefs.js';
-import { sessionBannerRows } from './session-banner.js';
+import { terminalStatusSegments } from './terminal-status.js';
+import { metricsSegments } from './metrics-format.js';
 import { SearchAddon } from '@xterm/addon-search';
 import { DEFAULT_SFTP_HEIGHT, MAX_SFTP_HEIGHT, MIN_SFTP_HEIGHT, clampSftpHeight, resizeSftpWithKey } from './split-layout.js';
 import { buildCredentialRequest, emptyCredentialDraft, type NewCredentialDraft } from './credential-draft.js';
 import { persistHost } from './host-save.js';
 import { layoutForWidth, type RemoteDeckLayout } from './responsive-layout.js';
 import { MOBILE_KEY_ROWS, NO_MODIFIERS, buttonPress, resolveKeyboardKey, toggleModifier, type ModifierState, type MobileKey } from './mobile-keys.js';
-import { joinSftpPath, parentSftpPath } from './sftp-path.js';
+import { joinSftpPath, normalizeSftpPath, parentSftpPath } from './sftp-path.js';
 import { formatMtime, formatSize, listingSummary, sortEntries, summarizeSelection, type SortKey, type SortDir } from './sftp-list.js';
 import { DEFAULT_SFTP_WIDTH, MIN_SFTP_WIDTH, canDockRight, clampSftpWidth, effectiveDock, initialDock, resizeSftpWidthWithKey } from './dock-layout.js';
 import { IconChevronDown, IconColumns, IconDockBottom, IconDockRight, IconFile, IconFolder, IconFolderPlus, IconMore, IconRefresh, IconUp, IconUpload } from './icons.js';
 import { DEFAULT_SPLIT, clampSplit, otherSide, planBulkMove, planMove, resizeSplitWithKey, type PaneSide } from './dual-pane.js';
 import { createSftpUnmountCleanup } from './sftp-cleanup.js';
 import { shouldStreamDownload, summarizeBulkDelete } from './sftp-download.js';
-import { breadcrumbs } from './sftp-breadcrumb.js';
 import { contextMenuItems, type ContextActionId } from './sftp-context-menu.js';
 import { createBatchUploadFlow } from './sftp-batch-upload.js';
 import { clearSelection, emptySelection, moveCursor, pruneSelection, selectAll, selectEntry, selectedInOrder, type Selection } from './sftp-selection.js';
@@ -65,6 +65,17 @@ export function isArchivedHost(host: Pick<Host, 'tags'>): boolean {
 
 export function archiveToggleLabel(count: number, shown: boolean): string {
   return `보관됨 ${count}개 ${shown ? '숨기기' : '표시'}`;
+}
+
+/** Host-count line at the top of the host list. It follows the archived
+ *  visibility toggle: while archived hosts are hidden the count covers only the
+ *  hosts the list actually shows, and while they are shown it covers all of
+ *  them. The archived share is named so the number is never read as the total. */
+export function hostCountLabel(total: number, archived: number, showArchived: boolean): string {
+  if (total === 0) return '저장된 호스트가 없습니다.';
+  if (archived === 0) return `${total}개 호스트`;
+  const shown = showArchived ? total : total - archived;
+  return `${shown}개 호스트 · 보관됨 ${archived}개 ${showArchived ? '표시 중' : '숨김'}`;
 }
 
 export type CatalogState = 'loading' | 'ready' | 'error';
@@ -184,8 +195,6 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const savedPane = savedPaneRef.current;
   const [sshState, setSshState] = useState<SshUiState>('idle');
   const [sshStatus, setSshStatus] = useState('연결 전');
-  // MobaXterm-style connection info banner; open by default, collapsible per mount.
-  const [bannerOpen, setBannerOpen] = useState(true);
   // Scrollback search (SearchAddon): toolbar button or Ctrl/Cmd+F opens the row.
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -252,6 +261,23 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   // a slow network path is visible instead of looking like a slow terminal.
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const pingSentAtRef = useRef(0);
+  // Server usage metrics (MobaXterm-style status bar): polled every 5s while this
+  // tab is attached AND the active tab (hidden tabs keep their last values). The
+  // server dedupes and caches per session, so several tabs of one host are cheap.
+  const [metrics, setMetrics] = useState<HostMetrics | null>(null);
+  useEffect(() => {
+    if (sshState !== 'attached' || !active) return;
+    let cancelled = false;
+    const poll = async () => {
+      const id = sessionIdRef.current;
+      if (!id) return;
+      try { const data = await client.sessionMetrics(id); if (!cancelled) setMetrics(data); }
+      catch { if (!cancelled) setMetrics(null); }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 5_000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [client, sshState, active, sessionId]);
   const [collapsedPanes, setCollapsedPanes] = useState(() => ({ ssh: savedPane.sshCollapsed ?? false, sftp: savedPane.sftpCollapsed ?? false }));
   const { ssh: sshCollapsed, sftp: sftpCollapsed } = collapsedPanes;
   const [mobileView, setMobileView] = useState<'terminal' | 'files'>(savedPane.mobileView ?? 'terminal');
@@ -273,6 +299,8 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const [sftpFiles, setSftpFiles] = useState<FileEntry[]>([]);
   const [sortKey, setSortKey] = useState<SortKey>('name');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
+  // Typed path edits per pane side; null means "not editing, show the live path".
+  const [pathDrafts, setPathDrafts] = useState<{ a: string | null; b: string | null }>({ a: null, b: null });
   const toggleSort = (key: SortKey) => { if (key === sortKey) setSortDir((current) => current === 'asc' ? 'desc' : 'asc'); else { setSortKey(key); setSortDir('asc'); } };
   const sortedFiles = useMemo(() => sortEntries(sftpFiles, sortKey, sortDir), [sftpFiles, sortKey, sortDir]);
   const [sftpBusy, setSftpBusy] = useState(false);
@@ -390,8 +418,6 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     // context (too many tabs), the terminal falls back to the DOM renderer by itself.
     try { const webgl = new WebglAddon(); webgl.onContextLoss(() => { try { webgl.dispose(); } catch { /* already disposed */ } }); terminal.loadAddon(webgl); } catch { /* keep the DOM renderer */ }
     const cleanups: Array<() => void> = [];
-    // Light / dark follows the Workbench (theme.ts).
-    cleanups.push(onThemeChange((theme) => { terminal.options.theme = terminalTheme(theme); }));
     // iOS/iPadOS Korean keyboards do not use composition events; see ios-hangul-input.ts.
     if (isIosDevice() && terminal.element && terminal.textarea) cleanups.push(attachHangulComposer(terminal.element, terminal.textarea, { send: (data) => terminal.input(data, true), modifiersArmed: () => modifierRef.current.ctrl || modifierRef.current.alt }));
     {
@@ -788,16 +814,34 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     const sorted = side === 'a' ? sortedFiles : sortedB;
     const sel = selOf(side);
     const selCount = sel.selected.size;
-    const crumbs = breadcrumbs(path);
     const goto = (p: string) => navigate(side, p);
+    const pathDraft = pathDrafts[side];
+    const displayPath = path === '' ? '/' : `/${path}`;
+    // Enter commits a typed path ("/etc", "etc", "/etc/" all work); Escape reverts.
+    const commitPath = () => {
+      const raw = pathDrafts[side];
+      if (raw === null) return;
+      setPathDrafts((current) => ({ ...current, [side]: null }));
+      const trimmed = raw.trim();
+      if (!sftpId || trimmed === '' || trimmed === displayPath) return;
+      let target: string;
+      try { target = normalizeSftpPath(trimmed.replace(/^\/+/, '')); }
+      catch (error) { setSftpError((error as Error).message); return; }
+      if (target !== path) navigate(side, target);
+    };
     const summary = summarizeSelection(files, sel.selected);
     const sortMark = (key: SortKey) => sortKey === key ? (sortDir === 'asc' ? '▲' : '▼') : '';
     const ariaSort = (key: SortKey) => sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
     const allSelected = files.length > 0 && selCount === files.length;
     return <>
-      <div className="rd-file-tools">
+      <div className="rd-path-row">
         <button className="icon rd-tool" disabled={!path || sftpBusy} onClick={() => goto(parentSftpPath(path))} aria-label="상위 폴더" title="상위 폴더"><IconUp /></button>
-        <nav className="rd-breadcrumb" aria-label="경로">{crumbs.map((crumb, index) => index === crumbs.length - 1 ? <span className="crumb current" key={`${side}-c${index}`} aria-current="page">{crumb.label}</span> : <button className="crumb" key={`${side}-c${index}`} disabled={sftpBusy} onClick={() => goto(crumb.path)}>{crumb.label}</button>)}</nav>
+        <input className="rd-path-input" type="text" aria-label="SFTP 경로" spellCheck={false} autoCapitalize="none" autoComplete="off" disabled={sftpBusy || !sftpId} value={pathDraft ?? displayPath}
+          onChange={(event) => setPathDrafts((current) => ({ ...current, [side]: event.target.value }))}
+          onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commitPath(); } else if (event.key === 'Escape') { event.preventDefault(); setPathDrafts((current) => ({ ...current, [side]: null })); } }}
+          onBlur={commitPath} />
+      </div>
+      <div className="rd-file-tools">
         <button className="icon rd-tool" disabled={sftpBusy} onClick={() => goto(path)} aria-label="파일 새로고침" title="새로고침"><IconRefresh /></button>
         <button className="icon rd-tool" disabled={sftpBusy} onClick={() => { setPromptValue(''); setPrompt({ mode: 'mkdir', side }); }} aria-label="새 폴더" title="새 폴더"><IconFolderPlus /></button>
         <label className="icon rd-tool rd-upload" title="업로드" aria-label="업로드"><IconUpload /><input type="file" aria-label="업로드할 파일 선택" disabled={sftpBusy} onChange={(event) => void selectUpload(event, side)} /></label>
@@ -862,10 +906,6 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   return <section id={`${tab.id}-panel`} role="tabpanel" className="rd-workspace" aria-label={`${tab.label} 작업 공간`} hidden={!active} data-workspace-id={tab.id}>
     <div className="rd-workspace-toolbar"><div className="rd-target"><strong>{host.name}</strong><span>{host.username}@{host.hostname}:{host.port}</span></div><span className={`rd-state rd-state--${sshState}`}>{sshStatus}</span>{latencyMs !== null && <span className="rd-latency" data-level={latencyMs >= 150 ? 'slow' : latencyMs >= 60 ? 'fair' : 'good'} title="브라우저에서 서버까지 왕복 시간입니다. 키를 누른 뒤 글자가 보이기까지 최소 이만큼 걸립니다.">지연 {latencyMs}ms</span>}{reconnectLabel(sshState) && <button className="compact rd-reconnect" onClick={manualReconnect}>{reconnectLabel(sshState)}</button>}<button className="rd-font-btn" title="터미널 내용 검색 (Ctrl+F)" onClick={() => setSearchOpen(true)}>검색</button><span className="rd-clip-controls" role="group" aria-label="터미널 클립보드"><button className="rd-font-btn" title="선택한 내용 복사 · 선택이 없으면 터미널 내용을 글자로 열어 고를 수 있습니다" onClick={copyFromTerminal}>복사</button><button className="rd-font-btn" title="클립보드 붙여넣기 · 이미지는 서버에 올린 뒤 경로를 입력합니다" onClick={() => void pasteClipboard()}>붙여넣기</button></span><span className="rd-font-controls" role="group" aria-label="터미널 글자 크기"><button className="rd-font-btn" aria-label="글자 작게" disabled={fontSize <= FONT_MIN} onClick={() => onFontStep?.(-1)}>A−</button><span className="rd-font-size" aria-live="polite">{fontSize}</span><button className="rd-font-btn" aria-label="글자 크게" disabled={fontSize >= FONT_MAX} onClick={() => onFontStep?.(1)}>A+</button></span></div>
     {pendingTrust && <div className="rd-trust" role="alert"><strong>SSH 호스트 키를 확인해 주세요.</strong><code>{pendingTrust.fingerprint}</code><button className="primary compact" onClick={() => void approveTrust()}>신뢰하고 기존 세션 연결</button></div>}
-    <div className="rd-session-banner" data-open={bannerOpen}>
-      <button type="button" className="rd-session-banner-toggle" aria-expanded={bannerOpen} onClick={() => setBannerOpen((open) => !open)}>{bannerOpen ? '▾ 서버 정보' : '▸ 서버 정보'}</button>
-      {bannerOpen && <dl className="rd-session-banner-grid">{sessionBannerRows(host, { status: sshStatus, sessionId: sessionId || null, latencyMs }).map((row) => <div key={row.label} className="rd-session-banner-row"><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
-    </div>
     {searchOpen && <div className="rd-term-search" role="search"><label className="rd-search"><span aria-hidden="true">⌕</span><input ref={searchInputRef} type="search" aria-label="터미널 내용 검색" placeholder="터미널 내용 검색" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); findInTerminal(event.shiftKey ? 'previous' : 'next'); } else if (event.key === 'Escape') { event.preventDefault(); closeSearch(); } }} /></label><button className="rd-font-btn" aria-label="이전 일치" onClick={() => findInTerminal('previous')}>이전</button><button className="rd-font-btn" aria-label="다음 일치" onClick={() => findInTerminal('next')}>다음</button><button className="rd-font-btn" aria-label="검색 닫기" onClick={closeSearch}>닫기</button></div>}
     <div className="rd-mobile-segments" role="tablist" aria-label={`${host.name} 작업 보기`} onKeyDown={segmentKeyDown}><button id={`${tab.id}-terminal-tab`} role="tab" aria-selected={mobileView === 'terminal'} aria-controls={terminalPanelId} tabIndex={mobileView === 'terminal' ? 0 : -1} onClick={() => { setCollapsedPanes(EXPANDED_PANES); setMobileView('terminal'); }}>Terminal</button><button id={`${tab.id}-files-tab`} role="tab" aria-selected={mobileView === 'files'} aria-controls={filesPanelId} tabIndex={mobileView === 'files' ? 0 : -1} onClick={() => { setCollapsedPanes(EXPANDED_PANES); setMobileView('files'); }}>Files</button></div>
     <div className="rd-mobile-keys" role="toolbar" aria-label={`${host.name} 특수 키`} data-active={mobileView}>
@@ -881,11 +921,11 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       </div>
     </div>
     <div className="rd-split" data-mobile-view={mobileView} data-ssh-collapsed={sshCollapsed} data-sftp-collapsed={sftpCollapsed} data-dock={dockMode}>
-      <div id={terminalPanelId} role="tabpanel" className="rd-terminal-pane" aria-label={`${host.name} 터미널`} data-collapsed={sshCollapsed}><div className="rd-terminal-title"><span>SSH 터미널</span><span className="rd-pane-title-actions"><span className="rd-session-id">{sessionId ? `세션 ${sessionId.slice(0, 8)}` : '대기'}</span><button className="rd-pane-collapse" aria-label={`SSH ${sshCollapsed ? '펼치기' : '접기'}`} aria-expanded={!sshCollapsed} onClick={toggleSshCollapsed}>{sshCollapsed ? '펼치기' : '접기'}</button></span></div><div className="rd-terminal-wrap" ref={termEl} /></div>
+      <div id={terminalPanelId} role="tabpanel" className="rd-terminal-pane" aria-label={`${host.name} 터미널`} data-collapsed={sshCollapsed}><div className="rd-terminal-title"><span>SSH 터미널</span><span className="rd-pane-title-actions"><span className="rd-session-id">{sessionId ? `세션 ${sessionId.slice(0, 8)}` : '대기'}</span>{sftpCollapsed && dockMode === 'right' && <button className="rd-pane-collapse" aria-expanded={false} aria-label="SFTP 창 펼치기" title="파일 창 펼치기" onClick={toggleSftpCollapsed}>SFTP 펼치기</button>}<button className="rd-pane-collapse" aria-label={`SSH ${sshCollapsed ? '펼치기' : '접기'}`} aria-expanded={!sshCollapsed} onClick={toggleSshCollapsed}>{sshCollapsed ? '펼치기' : '접기'}</button></span></div><div className="rd-terminal-wrap" ref={termEl} /><dl className="rd-term-status" aria-label="서버 정보">{[...terminalStatusSegments(host, { status: sshStatus, sessionId: sessionId || null, latencyMs }), ...(metrics ? metricsSegments(metrics) : [])].map((segment) => <div className="rd-term-status-item" key={segment.label} title={segment.detail ?? segment.label}><dt aria-label={segment.label}>{segment.short}</dt><dd>{segment.value}</dd></div>)}</dl></div>
       {!sftpCollapsed && !sshCollapsed && (dockMode === 'right'
         ? <div className="rd-divider rd-divider--v" role="separator" aria-label="터미널과 SFTP 패널 너비" aria-orientation="vertical" aria-valuemin={MIN_SFTP_WIDTH} aria-valuemax={Math.max(MIN_SFTP_WIDTH, containerWidth)} aria-valuenow={sftpWidth} tabIndex={0} onPointerDown={startDragW} onPointerMove={dragW} onPointerUp={stopDragW} onPointerCancel={stopDragW} onKeyDown={resizeWidthWithKeyboard} />
         : <div className="rd-divider" role="separator" aria-label="SSH와 SFTP 패널 높이" aria-orientation="horizontal" aria-valuemin={MIN_SFTP_HEIGHT} aria-valuemax={MAX_SFTP_HEIGHT} aria-valuenow={sftpHeight} tabIndex={0} onPointerDown={startDrag} onPointerMove={drag} onPointerUp={stopDrag} onPointerCancel={stopDrag} onKeyDown={resizeWithKeyboard} />)}
-      <aside id={filesPanelId} role="tabpanel" className="rd-sftp-pane" aria-label={`${host.name} SFTP 파일`} data-collapsed={sftpCollapsed} data-slim={Boolean(sftpId) && !sftpCollapsed && !dual} style={!sftpCollapsed && !sshCollapsed ? (dockMode === 'right' ? { width: sftpWidth } : { height: sftpHeight }) : undefined}><div className="rd-pane-title"><span>SFTP</span><span className="rd-pane-title-actions"><span className={sftpError ? 'error' : ''}>{sftpBusy ? (uploadProgress ? `업로드 ${uploadProgress.percent}% · ${uploadProgress.name}` : '작업 중…') : sftpStatus}</span><button className="rd-pane-collapse" aria-pressed={dual} aria-label="SFTP 창 분할" title="두 개의 파일 창을 나란히 표시" onClick={toggleDual}>분할</button>{dockAvailable && <button className="rd-pane-collapse" aria-label={dockMode === 'right' ? '파일 창을 아래로' : '파일 창을 오른쪽으로'} onClick={toggleDock}>{dockMode === 'right' ? '아래로' : '오른쪽으로'}</button>}<button className="rd-pane-collapse" aria-label={`SFTP ${sftpCollapsed ? '펼치기' : '접기'}`} aria-expanded={!sftpCollapsed} onClick={toggleSftpCollapsed}>{sftpCollapsed ? '펼치기' : '접기'}</button></span></div><div className="rd-sftp-body">
+      <aside id={filesPanelId} role="tabpanel" className="rd-sftp-pane" aria-label={`${host.name} SFTP 파일`} data-collapsed={sftpCollapsed} data-slim={Boolean(sftpId) && !sftpCollapsed && !dual && !(sshCollapsed && dockMode === 'right')} style={!sftpCollapsed && !sshCollapsed ? (dockMode === 'right' ? { width: sftpWidth } : { height: sftpHeight }) : undefined}><div className="rd-pane-title"><span>SFTP</span><span className="rd-pane-title-actions"><span className={sftpError ? 'error' : ''}>{sftpBusy ? (uploadProgress ? `업로드 ${uploadProgress.percent}% · ${uploadProgress.name}` : '작업 중…') : sftpStatus}</span><button className="rd-pane-collapse" aria-pressed={dual} aria-label="SFTP 창 분할" title="두 개의 파일 창을 나란히 표시" onClick={toggleDual}>분할</button>{dockAvailable && <button className="rd-pane-collapse" aria-label={dockMode === 'right' ? '파일 창을 아래로' : '파일 창을 오른쪽으로'} onClick={toggleDock}>{dockMode === 'right' ? '아래로' : '오른쪽으로'}</button>}{sshCollapsed && dockMode === 'right' && <button className="rd-pane-collapse" aria-expanded={false} aria-label="SSH 창 펼치기" title="터미널 창 펼치기" onClick={toggleSshCollapsed}>SSH 펼치기</button>}<button className="rd-pane-collapse" aria-label={`SFTP ${sftpCollapsed ? '펼치기' : '접기'}`} aria-expanded={!sftpCollapsed} onClick={toggleSftpCollapsed}>{sftpCollapsed ? '펼치기' : '접기'}</button></span></div><div className="rd-sftp-body">
         {sftpTrust && <div className="rd-trust compact-trust" role="alert"><span>SFTP 키 확인</span><code>{sftpTrust.fingerprint}</code><button className="primary compact" onClick={() => void approveSftpTrust()}>신뢰</button></div>}
         {sftpError && !sftpId && <div className="rd-sftp-unavailable" role="status">파일 패널만 사용할 수 없습니다.<br />{sftpError}<button className="compact" onClick={() => void connectSftp()}>다시 시도</button></div>}
         {sftpError && sftpId && <div className="rd-sftp-error" role="alert"><span>{sftpError}</span><button className="icon" aria-label="오류 닫기" onClick={() => setSftpError('')}>×</button></div>}
@@ -926,7 +966,7 @@ export function App() {
   const rootRef = useRef<HTMLDivElement | null>(null); const [layout, setLayout] = useState<RemoteDeckLayout>('desktop'); const [rootWidth, setRootWidth] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 0));
   const [apiBase, setApiBase] = useState('http://localhost:4100'); const [token, setToken] = useState('');
   const client = useMemo(() => config.mode === 'same-origin' ? new RemoteDeckClient({ baseUrl: config.baseUrl, mode: 'same-origin' }) : token ? new RemoteDeckClient({ baseUrl: apiBase, token, mode: 'direct' }) : null, [apiBase, config.baseUrl, config.mode, token]);
-  const [hosts, setHosts] = useState<Host[]>([]); const [credentials, setCredentials] = useState<Credential[]>([]); const [query, setQuery] = useState(''); const [showArchived, setShowArchived] = useState(false); const [catalogStatus, setCatalogStatus] = useState('호스트 불러오는 중…'); const [catalogState, setCatalogState] = useState<CatalogState>('loading');
+  const [hosts, setHosts] = useState<Host[]>([]); const [credentials, setCredentials] = useState<Credential[]>([]); const [query, setQuery] = useState(''); const [showArchived, setShowArchived] = useState(false); const [catalogNotice, setCatalogNotice] = useState<string | null>(null); const [catalogState, setCatalogState] = useState<CatalogState>('loading');
   // Compute the initial tab layout once. When Workbench navigation reloads the
   // page, sessionStorage restores the same tabs so their panes re-mount and
   // auto-reconnect; fresh counters avoid id collisions with restored tabs.
@@ -942,14 +982,14 @@ export function App() {
   const [recent, setRecent] = useState<RecentMap>(() => loadRecent());
   const [sidebarHidden, setSidebarHidden] = useState(() => loadSidebarHidden());
   const [closeConfirm, setCloseConfirm] = useState<{ tabId: string; label: string } | null>(null);
-  const [collapsedFolders, setCollapsedFolders] = useState<ReadonlySet<string>>(() => new Set(loadCollapsedFolders()));
+  const [folderCollapse, setFolderCollapse] = useState<FolderCollapse>(() => initialFolderCollapse(loadCollapsedFolders()));
   const [dragHostId, setDragHostId] = useState<string | null>(null);
   const [dropFolder, setDropFolder] = useState<string | null>(null);
   const [folderRename, setFolderRename] = useState<{ from: string; value: string } | null>(null);
   const reportSessionId = useCallback((tabId: string, sessionId: string | null) => { setTabs((current) => setWorkspaceTabSession(current, tabId, sessionId)); }, []);
   const [modalHost, setModalHost] = useState<Host | null | undefined>(undefined); const [modalBusy, setModalBusy] = useState(false); const [modalError, setModalError] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false); const drawerButtonRef = useRef<HTMLButtonElement | null>(null); const drawerRef = useRef<HTMLElement | null>(null);
-  const refreshCatalog = useCallback(async () => { if (!client) { setCatalogState('error'); setCatalogStatus('개발 연결 설정을 입력해 주세요.'); return; } setCatalogState('loading'); setCatalogStatus('호스트 불러오는 중…'); try { const [nextHosts, nextCredentials] = await Promise.all([client.listHosts(), client.listCredentials()]); setHosts(nextHosts); setCredentials(nextCredentials); setCatalogState('ready'); setCatalogStatus(nextHosts.length ? `${nextHosts.length}개 호스트` : '저장된 호스트가 없습니다.'); } catch (error) { setCatalogState('error'); setCatalogStatus(`목록 오류 · ${(error as Error).message}`); } }, [client]);
+  const refreshCatalog = useCallback(async () => { if (!client) { setCatalogState('error'); setCatalogNotice('개발 연결 설정을 입력해 주세요.'); return; } setCatalogState('loading'); setCatalogNotice(null); try { const [nextHosts, nextCredentials] = await Promise.all([client.listHosts(), client.listCredentials()]); setHosts(nextHosts); setCredentials(nextCredentials); setCatalogState('ready'); } catch (error) { setCatalogState('error'); setCatalogNotice(`목록 오류 · ${(error as Error).message}`); } }, [client]);
   useEffect(() => { void refreshCatalog(); }, [refreshCatalog]);
   // Host reachability (liveness): poll the KEX-only probe every 30s so the host
   // list shows whether each server is up even with no open session. Sequential
@@ -1065,7 +1105,7 @@ export function App() {
     event.preventDefault();
     buttons[Math.min(buttons.length - 1, Math.max(0, index + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus();
   };
-  const toggleFolder = (name: string) => setCollapsedFolders((current) => { const next = new Set(current); if (next.has(name)) next.delete(name); else next.add(name); saveCollapsedFolders([...next]); return next; });
+  const toggleFolder = (name: string) => setFolderCollapse((current) => { const next = toggleFolderCollapse(current, name, allFolders); saveCollapsedFolders(collapsedFolderNames(next)); return next; });
   // Folders are `folder:<name>` tags, so moving a host is a partial update of its tags.
   const moveHostToFolder = async (hostId: string, folder: string) => {
     const host = hosts.find((item) => item.id === hostId);
@@ -1073,10 +1113,10 @@ export function App() {
     if (!host || !client || folderOf(host) === folder) return;
     try {
       await client.updateHost(host.id, { tags: setFolderTag(host.tags, folder) });
-      if (folder) setCollapsedFolders((current) => { if (!current.has(folder)) return current; const next = new Set(current); next.delete(folder); saveCollapsedFolders([...next]); return next; });
+      if (folder) setFolderCollapse((current) => { const next = expandFolderCollapse(current, folder, [...new Set([...allFolders, folder])]); if (!next.all) saveCollapsedFolders(collapsedFolderNames(next)); return next; });
       await refreshCatalog();
-      setCatalogStatus(folder ? `${host.name} → ${folder}` : `${host.name} 폴더에서 꺼냄`);
-    } catch (error) { setCatalogStatus(`이동 실패 · ${(error as Error).message}`); }
+      setCatalogNotice(folder ? `${host.name} → ${folder}` : `${host.name} 폴더에서 꺼냄`);
+    } catch (error) { setCatalogNotice(`이동 실패 · ${(error as Error).message}`); }
   };
   const submitFolderRename = async () => {
     if (!folderRename || !client) return;
@@ -1085,10 +1125,10 @@ export function App() {
     if (!to || to === from) return;
     try {
       await Promise.all(hosts.filter((host) => folderOf(host) === from).map((host) => client.updateHost(host.id, { tags: renameFolderTag(host.tags, from, to) })));
-      setCollapsedFolders((current) => { if (!current.has(from)) return current; const next = new Set(current); next.delete(from); next.add(to); saveCollapsedFolders([...next]); return next; });
+      setFolderCollapse((current) => { if (current.all || !current.names.has(from)) return current; const names = new Set(current.names); names.delete(from); names.add(to); saveCollapsedFolders([...names]); return { all: false, names }; });
       await refreshCatalog();
-      setCatalogStatus(`폴더 이름을 "${to}"(으)로 바꿨습니다`);
-    } catch (error) { setCatalogStatus(`이름 변경 실패 · ${(error as Error).message}`); }
+      setCatalogNotice(`폴더 이름을 "${to}"(으)로 바꿨습니다`);
+    } catch (error) { setCatalogNotice(`이름 변경 실패 · ${(error as Error).message}`); }
   };
   const archivedCount = hosts.filter(isArchivedHost).length;
   const welcome = welcomePanel(catalogState, hosts.length - archivedCount);
@@ -1114,8 +1154,8 @@ export function App() {
   };
   return <div ref={rootRef} className="rd-root" data-layout={layout} onKeyDown={(event) => { if (event.key === 'Escape' && drawerOpen) { setDrawerOpen(false); drawerButtonRef.current?.focus(); } }}>
     {DEV_DIRECT && <details className="rd-dev"><summary>개발 연결 설정</summary><div className="rd-dev-body"><label>API base<input aria-label="API base" value={apiBase} onChange={(event) => setApiBase(event.target.value)} /></label><label>API token<input aria-label="API token" value={token} onChange={(event) => setToken(event.target.value)} autoComplete="off" /></label></div></details>}
-    <main className="rd-main" data-sidebar={layout === 'desktop' && sidebarHidden ? 'hidden' : 'shown'}><button className="rd-drawer-scrim" data-open={drawerOpen} aria-label="호스트 목록 닫기" tabIndex={drawerOpen && layout !== 'desktop' ? 0 : -1} onClick={() => { setDrawerOpen(false); drawerButtonRef.current?.focus(); }} /><aside ref={drawerRef} id="rd-host-drawer" className="rd-hosts" data-open={drawerOpen} aria-label="저장된 호스트" onKeyDown={(event) => { if (drawerOpen && layout !== 'desktop') trapTabWithin(event); }}><div className="rd-hosts-head"><strong>호스트</strong><button className="primary compact" onClick={() => { setModalError(''); setModalHost(null); }}>+ 호스트</button></div><label className="rd-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="호스트 검색" placeholder="호스트 검색" value={query} onChange={(event) => setQuery(event.target.value)} /></label><div className="rd-host-status" role="status" aria-live="polite">{catalogStatus}<button className="icon" aria-label="호스트 새로고침" onClick={() => void refreshCatalog()}>↻</button></div>{archivedCount > 0 && <button className="rd-archive-toggle" aria-pressed={showArchived} onClick={() => setShowArchived((value) => !value)}>{archiveToggleLabel(archivedCount, showArchived)}</button>}<ul className="rd-host-list" data-dragging={dragHostId ? 'true' : undefined} onKeyDown={hostKeyNav} onDragOver={(event) => { if (dragHostId) event.preventDefault(); }} onDrop={(event) => { if (!dragHostId) return; event.preventDefault(); void moveHostToFolder(dragHostId, ''); }}>
-        {groups.folders.map((group) => { const isCollapsed = !searching && collapsedFolders.has(group.name); const connected = group.hosts.filter((host) => liveByHost.get(host.id)?.status === 'connected').length; return <Fragment key={`folder:${group.name}`}>
+    <main className="rd-main" data-sidebar={layout === 'desktop' && sidebarHidden ? 'hidden' : 'shown'}><button className="rd-drawer-scrim" data-open={drawerOpen} aria-label="호스트 목록 닫기" tabIndex={drawerOpen && layout !== 'desktop' ? 0 : -1} onClick={() => { setDrawerOpen(false); drawerButtonRef.current?.focus(); }} /><aside ref={drawerRef} id="rd-host-drawer" className="rd-hosts" data-open={drawerOpen} aria-label="저장된 호스트" onKeyDown={(event) => { if (drawerOpen && layout !== 'desktop') trapTabWithin(event); }}><div className="rd-hosts-head"><strong>RemoteDeck</strong><span className="rd-hosts-head-actions"><button className="primary compact" onClick={() => { setModalError(''); setModalHost(null); }}>+ 호스트</button></span></div><label className="rd-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="호스트 검색" placeholder="호스트 검색" value={query} onChange={(event) => setQuery(event.target.value)} /></label><div className="rd-host-status" role="status" aria-live="polite">{catalogState === 'loading' ? '호스트 불러오는 중…' : catalogNotice ?? (catalogState === 'error' ? '목록을 불러오지 못했습니다.' : hostCountLabel(hosts.length, archivedCount, showArchived))}<button className="icon" aria-label="호스트 새로고침" onClick={() => void refreshCatalog()}>↻</button></div><ul className="rd-host-list" data-dragging={dragHostId ? 'true' : undefined} onKeyDown={hostKeyNav} onDragOver={(event) => { if (dragHostId) event.preventDefault(); }} onDrop={(event) => { if (!dragHostId) return; event.preventDefault(); void moveHostToFolder(dragHostId, ''); }}>
+        {groups.folders.map((group) => { const isCollapsed = !searching && isFolderCollapsed(folderCollapse, group.name); const connected = group.hosts.filter((host) => liveByHost.get(host.id)?.status === 'connected').length; return <Fragment key={`folder:${group.name}`}>
           <li className="rd-folder" data-drop={dropFolder === group.name || undefined}>
             <button className="rd-folder-head" aria-expanded={!isCollapsed} title={isCollapsed ? '폴더 펼치기' : '폴더 접기'} onClick={() => toggleFolder(group.name)} onDragOver={(event) => { if (!dragHostId) return; event.preventDefault(); event.stopPropagation(); setDropFolder(group.name); }} onDragLeave={() => setDropFolder((current) => current === group.name ? null : current)} onDrop={(event) => { if (!dragHostId) return; event.preventDefault(); event.stopPropagation(); void moveHostToFolder(dragHostId, group.name); }}>
               <span className="rd-folder-chevron" data-open={!isCollapsed} aria-hidden="true">▸</span><IconFolder size={15} /><strong>{group.name}</strong><span className="rd-folder-count">{group.hosts.length}</span>{connected > 0 && <span className="rd-host-led rd-host-led--connected" role="img" aria-label={`연결됨 ${connected}개`} />}
@@ -1126,7 +1166,7 @@ export function App() {
         </Fragment>; })}
         {groups.loose.map((host) => renderHostRow(host, false))}
         {dragHostId && (() => { const dragged = hosts.find((host) => host.id === dragHostId); return dragged && folderOf(dragged) ? <li className="rd-drop-hint">여기에 놓으면 폴더에서 꺼냅니다</li> : null; })()}
-        {visibleHosts.length === 0 && catalogState === 'ready' && <li className="rd-host-empty">{searching ? '검색 결과가 없습니다.' : '표시할 호스트가 없습니다.'}</li>}</ul></aside>
+        {visibleHosts.length === 0 && catalogState === 'ready' && <li className="rd-host-empty">{searching ? '검색 결과가 없습니다.' : '표시할 호스트가 없습니다.'}</li>}</ul>{archivedCount > 0 && <button className="rd-archive-toggle" aria-pressed={showArchived} onClick={() => setShowArchived((value) => !value)}>{archiveToggleLabel(archivedCount, showArchived)}</button>}</aside>
       <section className="rd-stage" aria-label="원격 작업 공간" aria-hidden={drawerOpen && layout !== 'desktop' || undefined}><div className="rd-session-tabs" role="tablist" aria-label="서버 세션"><button ref={drawerButtonRef} className="rd-drawer-toggle icon" aria-label={(layout === 'desktop' ? !sidebarHidden : drawerOpen) ? '호스트 목록 닫기' : '호스트 목록 열기'} aria-controls="rd-host-drawer" aria-expanded={layout === 'desktop' ? !sidebarHidden : drawerOpen} onClick={toggleSidebar}>☰</button>{tabs.tabs.map((tab, index) => <div className="rd-session-tab" key={tab.id} data-active={tabs.activeTabId === tab.id} data-status={tabStatus[tab.id] ?? 'idle'} onAuxClick={(event) => { if (event.button === 1) { event.preventDefault(); requestCloseTab(tab.id); } }}><button id={`${tab.id}-tab`} role="tab" aria-controls={`${tab.id}-panel`} aria-selected={tabs.activeTabId === tab.id} tabIndex={tabs.activeTabId === tab.id ? 0 : -1} onKeyDown={(event) => tabKeyDown(event, index)} onClick={() => activateTab(tab.id)}><span className={`rd-tab-led rd-tab-led--${tabStatus[tab.id] ?? 'idle'}`} aria-hidden="true" />{tab.label}</button><button className="close" aria-label={`${tab.label} 닫기`} onClick={() => requestCloseTab(tab.id)}>×</button></div>)}<span className="rd-tabs-hint">호스트를 누르면 열기 · ＋ 추가 탭</span></div>
         <div className="rd-workspace-stack">{tabs.tabs.length === 0 && <div className="rd-welcome"><div className="rd-welcome-icon">⌘</div><h1>{welcome.title}</h1><p>{welcome.body}</p>{catalogState === 'ready' && welcomeHosts.length > 0 && <ul className="rd-welcome-hosts" aria-label="최근 사용한 호스트">{welcomeHosts.map((host) => <li key={host.id}><button className="rd-host-card" onClick={() => openHost(host)}><span className="rd-host-led rd-host-led--idle" aria-hidden="true" /><span className="rd-host-card-copy"><strong>{host.name}</strong><small>{host.username}@{host.hostname}:{host.port}</small></span></button></li>)}</ul>}<div className="rd-welcome-actions">{welcome.action && <button className={welcomeHosts.length > 0 ? '' : 'primary'} onClick={() => setModalHost(null)}>{welcome.action}</button>}{catalogState === 'error' && <button className="primary" onClick={() => void refreshCatalog()}>다시 시도</button>}</div></div>}{client && tabs.tabs.map((tab) => { const host = hosts.find((item) => item.id === tab.hostId); return host ? <WorkspacePane key={tab.id} tab={tab} host={host} client={client} active={tabs.activeTabId === tab.id} onStatus={reportTabStatus} onSessionId={reportSessionId} fontSize={fontSize} onFontStep={stepFont} containerWidth={layout === 'desktop' ? Math.max(0, rootWidth - (sidebarHidden ? 0 : HOST_LIST_WIDTH)) : rootWidth} isMobile={layout === 'mobile'} /> : null; })}</div>
       </section></main>

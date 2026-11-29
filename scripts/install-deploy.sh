@@ -42,6 +42,12 @@ chmod 600 "${RD_CONFIG}/env"
 
 # 4. Deploy static build
 if [ -d "${REPO_DIR}/apps/dev-client/dist" ]; then
+  # Workbench serves the client under /remotedeck/; a build whose index.html
+  # loads /assets/ opens blank there. Refuse it instead of deploying it.
+  if ! grep -q 'src="/remotedeck/assets/' "${REPO_DIR}/apps/dev-client/dist/index.html"; then
+    echo "  ERROR: dist/index.html does not load /remotedeck/assets/; rebuild with VITE_REMOTEDECK_BASE=/remotedeck/" >&2
+    exit 1
+  fi
   rsync -a --delete "${REPO_DIR}/apps/dev-client/dist/" "${RD_BASE}/static/"
   echo "  Static build deployed"
 else

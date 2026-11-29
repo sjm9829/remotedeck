@@ -71,13 +71,13 @@ describe('sidebar preference', () => {
 
 import { loadCollapsedFolders, saveCollapsedFolders } from '../terminal-prefs.js';
 describe('collapsed folders preference', () => {
-  it('round-trips names and ignores junk', () => {
-    expect(loadCollapsedFolders()).toEqual([]);
+  it('returns null when never saved (first-visit default applies) and round-trips names', () => {
+    expect(loadCollapsedFolders()).toBeNull();
     saveCollapsedFolders(['Homelab', 'Lab']);
     expect(loadCollapsedFolders()).toEqual(['Homelab', 'Lab']);
     store.set('remotedeck:prefs:v1', '{"collapsedFolders":["ok",5,null]}');
     expect(loadCollapsedFolders()).toEqual(['ok']);
     store.set('remotedeck:prefs:v1', '{"collapsedFolders":"nope"}');
-    expect(loadCollapsedFolders()).toEqual([]);
+    expect(loadCollapsedFolders()).toBeNull();
   });
 });

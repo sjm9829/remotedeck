@@ -15,7 +15,7 @@
 // to localStorage, sessionStorage, or the URL.
 
 import type { WsMessage } from '@remotedeck/protocol';
-import type { Credential, Host, SshSession } from '@remotedeck/types';
+import type { Credential, Host, HostMetrics, SshSession } from '@remotedeck/types';
 import type {
   CreateCredentialRequest,
   CreateHostRequest,
@@ -236,6 +236,15 @@ export class RemoteDeckClient {
   connectSession(sessionId: string, ticket: string): WebSocket {
     const wsUrl = buildWsUrl({ baseUrl: this.baseUrl, mode: this.mode, pageOrigin: this.pageOrigin }, sessionId);
     return new WebSocket(wsUrl, [WS_SUBPROTOCOL_PREFIX + ticket]);
+  }
+
+  /**
+   * Server resource metrics (CPU, memory, network, disks, uptime) collected over
+   * the session's SSH connection. Resolves null when unavailable (non-Linux host,
+   * shell closed) and the UI hides the metric segments.
+   */
+  async sessionMetrics(sessionId: string): Promise<HostMetrics | null> {
+    return (await j(await fetch(this.restUrl(`/api/sessions/${sessionId}/metrics`), { headers: this.headers(), ...this.fetchOpts() }))).data;
   }
 
   // ---- SFTP sessions + file operations ----------------------------------------

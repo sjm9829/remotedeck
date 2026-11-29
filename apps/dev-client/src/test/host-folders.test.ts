@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderNames, folderOf, groupHosts, isFolderTag, normalizeFolderName, renameFolderTag, setFolderTag, visibleTags } from '../host-folders.js';
+import { collapsedFolderNames, expandFolderCollapse, folderNames, folderOf, groupHosts, initialFolderCollapse, isFolderCollapsed, isFolderTag, normalizeFolderName, renameFolderTag, setFolderTag, toggleFolderCollapse, visibleTags } from '../host-folders.js';
 
 const h = (name: string, tags: string[]) => ({ name, tags });
 
@@ -38,5 +38,38 @@ describe('host folders', () => {
     expect(groups.loose.map((x) => x.name)).toEqual(['z', 'y']);
     expect(folderNames(hosts)).toEqual(['A', 'B']);
     expect(groupHosts([])).toEqual({ folders: [], loose: [] });
+  });
+});
+
+describe('folder collapse (first visit starts folded)', () => {
+  const ALL = ['A', 'B', 'C'];
+
+  it('collapses every folder until the user saves a preference', () => {
+    const first = initialFolderCollapse(null);
+    expect(ALL.every((name) => isFolderCollapsed(first, name))).toBe(true);
+    const saved = initialFolderCollapse(['B']);
+    expect(isFolderCollapsed(saved, 'B')).toBe(true);
+    expect(isFolderCollapsed(saved, 'A')).toBe(false);
+  });
+
+  it('expanding one folder in all-collapsed mode pins the others collapsed', () => {
+    const next = toggleFolderCollapse(initialFolderCollapse(null), 'B', ALL);
+    expect(next.all).toBe(false);
+    expect(isFolderCollapsed(next, 'B')).toBe(false);
+    expect(isFolderCollapsed(next, 'A')).toBe(true);
+    expect(collapsedFolderNames(next)).toEqual(['A', 'C']);
+  });
+
+  it('toggling an explicitly collapsed folder just expands it', () => {
+    const next = toggleFolderCollapse(initialFolderCollapse(['A', 'B']), 'A', ALL);
+    expect(collapsedFolderNames(next)).toEqual(['B']);
+    expect(collapsedFolderNames(toggleFolderCollapse(next, 'B', ALL))).toEqual([]);
+  });
+
+  it('drop/expand opens the target folder without disturbing the others', () => {
+    const next = expandFolderCollapse(initialFolderCollapse(null), 'C', ALL);
+    expect(isFolderCollapsed(next, 'C')).toBe(false);
+    expect(isFolderCollapsed(next, 'A')).toBe(true);
+    expect(expandFolderCollapse(initialFolderCollapse(['A']), 'A', ALL)).toEqual({ all: false, names: new Set() });
   });
 });

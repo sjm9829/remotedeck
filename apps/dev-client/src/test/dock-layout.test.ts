@@ -17,6 +17,9 @@ describe('SFTP dock layout', () => {
     expect(effectiveDock('right', 884, false)).toBe('bottom');
     expect(effectiveDock('bottom', 1400, false)).toBe('bottom');
   });
+  it('opens fresh panes at the minimum width', () => {
+    expect(DEFAULT_SFTP_WIDTH).toBe(MIN_SFTP_WIDTH);
+  });
   it('keeps both the file pane and the terminal usable', () => {
     expect(clampSftpWidth(10, 1400)).toBe(MIN_SFTP_WIDTH);
     expect(clampSftpWidth(5000, 1400)).toBe(1400 - 420);

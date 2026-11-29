@@ -6,7 +6,8 @@ import type { SftpDock } from './terminal-prefs.js';
 /** Containers at least this wide may dock the file pane beside the terminal. */
 export const DOCK_RIGHT_MIN_WIDTH = 1000;
 export const MIN_SFTP_WIDTH = 320;
-export const DEFAULT_SFTP_WIDTH = 480;
+/** Fresh panes open at the MINIMUM width; a width the user dragged is saved per tab and restored. */
+export const DEFAULT_SFTP_WIDTH = MIN_SFTP_WIDTH;
 /** The terminal always keeps at least this much width when the file pane is docked right. */
 export const MIN_TERMINAL_WIDTH = 420;
 

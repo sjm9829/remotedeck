@@ -93,7 +93,7 @@ VITE_REMOTEDECK_BASE=/remotedeck/ VITE_REMOTEDECK_MODE=same-origin \
 
 | 변수 | 설명 | 기본값 |
 |------|------|--------|
-| `VITE_REMOTEDECK_BASE` | Vite base 경로. 하위 경로 배포 시 `/remotedeck/` 형태로 설정 | `/` |
+| `VITE_REMOTEDECK_BASE` | Vite base 경로. 하위 경로 배포 시 `/remotedeck/` 형태로 설정 | build: `/remotedeck/`, dev: `/` |
 | `VITE_REMOTEDECK_MODE` | `direct` 또는 `same-origin`. 누락·잘못된 값은 `same-origin` | `same-origin` |
 
 ## 개발

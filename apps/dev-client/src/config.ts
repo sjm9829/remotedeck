@@ -48,3 +48,20 @@ export function resolveConfig(
   const baseUrl = base.replace(/\/+$/, '');
   return { mode: 'same-origin', baseUrl };
 }
+
+/**
+ * True when the app runs inside a Workbench embed iframe rather than as its
+ * own window. Standalone windows (new-window mode) are their own top frame,
+ * so the in-app "open in new window" affordance is only needed when this is
+ * true. A cross-origin parent throws on window.top access — that also means
+ * embedded.
+ */
+export function isEmbeddedFrame(win?: { readonly self: unknown; readonly top: unknown }): boolean {
+  const w = win ?? (typeof window !== 'undefined' ? window : undefined);
+  if (!w) return false;
+  try {
+    return w.self !== w.top;
+  } catch {
+    return true;
+  }
+}

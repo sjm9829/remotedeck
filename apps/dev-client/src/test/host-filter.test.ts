@@ -29,4 +29,14 @@ describe('host sidebar search', () => {
     expect(archiveToggleLabel(1, false)).toBe('보관됨 1개 표시');
     expect(archiveToggleLabel(1, true)).toBe('보관됨 1개 숨기기');
   });
+
+  it('counts only visible hosts in the host-list count line and follows the archived toggle', async () => {
+    const { hostCountLabel } = await import('../App.js');
+    expect(hostCountLabel(3, 0, false)).toBe('3개 호스트');
+    expect(hostCountLabel(3, 0, true)).toBe('3개 호스트');
+    expect(hostCountLabel(3, 2, false)).toBe('1개 호스트 · 보관됨 2개 숨김');
+    expect(hostCountLabel(3, 2, true)).toBe('3개 호스트 · 보관됨 2개 표시 중');
+    expect(hostCountLabel(2, 2, false)).toBe('0개 호스트 · 보관됨 2개 숨김');
+    expect(hostCountLabel(0, 0, false)).toBe('저장된 호스트가 없습니다.');
+  });
 });
