@@ -175,7 +175,8 @@ a.app-nav-item[aria-current="page"] {
   padding: var(--space-1) 0;
 }
 
-/* Search field and compact select: one control height across apps. */
+/* Search field and compact select: one control height across apps. Text is
+   13px like the Workbench's own search and select fields (mail, parcels). */
 input.app-search,
 .app-search input,
 select.app-select {
@@ -189,7 +190,7 @@ select.app-select {
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: var(--font-14);
+  font-size: var(--font-13);
 }
 
 .app-search input {
