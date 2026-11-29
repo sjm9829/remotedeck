@@ -47,7 +47,11 @@ export function buildAuth(target: TransportTarget): Partial<ConnectConfig> {
 }
 
 export class Ssh2Transport implements SshTransport {
-  private readonly readyTimeout = 10_000;
+  private readonly readyTimeout: number;
+
+  constructor(opts: { readyTimeoutMs?: number } = {}) {
+    this.readyTimeout = opts.readyTimeoutMs ?? 10_000;
+  }
 
   async observeFingerprint(target: TransportTarget): Promise<string> {
     // Shared connect (observe mode): KEX captures the host key; without credentials

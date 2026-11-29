@@ -99,6 +99,29 @@ async function j(res: Response): Promise<any> {
   return body;
 }
 
+// ── Upload progress (XHR) ───────────────────────────────────────────────────
+
+/** Minimal XHR surface for upload progress; the SDK builds without the DOM lib. */
+interface ProgressXhr {
+  open(method: string, url: string): void;
+  setRequestHeader(name: string, value: string): void;
+  withCredentials: boolean;
+  upload: { onprogress: ((event: { lengthComputable: boolean; loaded: number; total: number }) => void) | null };
+  onload: (() => void) | null;
+  onerror: (() => void) | null;
+  onabort: (() => void) | null;
+  status: number;
+  responseText: string;
+  send(body: Blob | ArrayBuffer | Uint8Array): void;
+}
+type XhrCtor = new () => ProgressXhr;
+
+function xhrCtor(): XhrCtor | null {
+  return typeof globalThis !== 'undefined' && 'XMLHttpRequest' in globalThis
+    ? (globalThis as unknown as { XMLHttpRequest: XhrCtor }).XMLHttpRequest
+    : null;
+}
+
 // ── Client ──────────────────────────────────────────────────────────────────
 
 export class RemoteDeckClient {
@@ -154,6 +177,11 @@ export class RemoteDeckClient {
 
   async getHost(id: string): Promise<Host> {
     return (await j(await fetch(this.restUrl(`/api/hosts/${id}`), { headers: this.headers(), ...this.fetchOpts() }))).data;
+  }
+
+  /** KEX-only reachability probe (server-cached for a few seconds). */
+  async hostLiveness(id: string): Promise<{ alive: boolean; code: string; checkedAt: number }> {
+    return (await j(await fetch(this.restUrl(`/api/hosts/${id}/liveness`), { headers: this.headers(), ...this.fetchOpts() }))).data;
   }
 
   async createHost(b: CreateHostRequest): Promise<Host> {
@@ -261,14 +289,39 @@ export class RemoteDeckClient {
   }
 
   // `source` may be a Blob/File/ArrayBuffer/Uint8Array (browser) or a Readable (node).
+  // With an `onProgress` callback (and a browser XHR available) the upload goes through
+  // XMLHttpRequest so callers get upload progress; Readable bodies and node callers
+  // keep the fetch path.
   sftpUploadUrl(id: string, path: string, overwrite = false): string {
     const q = `path=${encodeURIComponent(path)}${overwrite ? '&overwrite=true' : ''}`;
     return this.restUrl(`/api/sftp/sessions/${id}/upload?${q}`);
   }
 
-  async sftpUpload(id: string, path: string, source: Blob | ArrayBuffer | Uint8Array | Readable, overwrite = false): Promise<void> {
-    const body = source as unknown as Blob;
-    await j(await fetch(this.sftpUploadUrl(id, path, overwrite), { method: 'PUT', headers: this.headers(), body, ...this.fetchOpts() }));
+  async sftpUpload(id: string, path: string, source: Blob | ArrayBuffer | Uint8Array | Readable, overwrite = false, onProgress?: (percent: number) => void): Promise<void> {
+    const url = this.sftpUploadUrl(id, path, overwrite);
+    const Ctor = xhrCtor();
+    if (!onProgress || !Ctor || typeof (source as { pipe?: unknown } | null)?.pipe === 'function') {
+      const body = source as unknown as Blob;
+      await j(await fetch(url, { method: 'PUT', headers: this.headers(), body, ...this.fetchOpts() }));
+      onProgress?.(100);
+      return;
+    }
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new Ctor();
+      xhr.open('PUT', url);
+      if (this.mode === 'same-origin') xhr.withCredentials = true;
+      for (const [name, value] of Object.entries(this.headers())) xhr.setRequestHeader(name, value);
+      xhr.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100))); };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) { onProgress(100); resolve(); return; }
+        let body: unknown = {};
+        try { body = JSON.parse(xhr.responseText); } catch { /* non-JSON error body */ }
+        reject(new Error(`${xhr.status} ${JSON.stringify(body)}`));
+      };
+      xhr.onerror = () => reject(new Error('upload network error'));
+      xhr.onabort = () => reject(new Error('upload aborted'));
+      xhr.send(source as unknown as Blob);
+    });
   }
 
   sftpDownloadUrl(id: string, path: string): string {

@@ -22,9 +22,9 @@ describe('SFTP dock layout', () => {
     expect(clampSftpWidth(5000, 1400)).toBe(1400 - 420);
     expect(clampSftpWidth(DEFAULT_SFTP_WIDTH, 1400)).toBe(DEFAULT_SFTP_WIDTH);
   });
-  it('resizes with arrows and jumps with Home/End', () => {
-    expect(resizeSftpWidthWithKey(480, 'ArrowLeft', 1400)).toBe(504);
-    expect(resizeSftpWidthWithKey(480, 'ArrowRight', 1400)).toBe(456);
+  it('resizes with arrows and jumps with Home/End (file pane sits on the LEFT, so arrows follow the divider)', () => {
+    expect(resizeSftpWidthWithKey(480, 'ArrowLeft', 1400)).toBe(456);
+    expect(resizeSftpWidthWithKey(480, 'ArrowRight', 1400)).toBe(504);
     expect(resizeSftpWidthWithKey(480, 'Home', 1400)).toBe(MIN_SFTP_WIDTH);
     expect(resizeSftpWidthWithKey(480, 'End', 1400)).toBe(980);
     expect(resizeSftpWidthWithKey(480, 'ArrowUp', 1400)).toBe(480);

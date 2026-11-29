@@ -408,8 +408,8 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
   .rd-file-sub { display: block; }
 }
 
-/* Docked right of the terminal (wide windows). */
-.rd-split[data-dock="right"] { flex-direction: row; }
+/* Docked beside the terminal (wide windows): SFTP pane on the LEFT, terminal on the right. */
+.rd-split[data-dock="right"] { flex-direction: row-reverse; }
 .rd-split[data-dock="right"] .rd-terminal-pane { flex: 1 1 0; min-width: 0; }
 .rd-split[data-dock="right"] .rd-divider { flex: 0 0 6px; width: 6px; height: auto; border-block: 0; border-inline: 1px solid var(--rd-border); cursor: col-resize; }
 .rd-split[data-dock="right"] .rd-sftp-pane { flex: 0 0 auto; width: 480px; min-width: 320px; max-width: none; height: auto; min-height: 0; max-height: none; align-self: stretch; }
@@ -436,9 +436,24 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 .rd-main[data-sidebar="hidden"] .rd-hosts { visibility: hidden; overflow: hidden; border-right: 0; }
 
 .rd-host-led { transition: background-color 160ms, box-shadow 160ms; }
+
+/* ---- Session banner: MobaXterm-style connection info above the terminal ---- */
+.rd-session-banner { margin: 4px 8px 0; border: 1px solid var(--rd-border); border-radius: 6px; background: var(--rd-panel-2); font-size: 12px; }
+.rd-session-banner-toggle { width: 100%; display: flex; align-items: center; min-height: 26px; padding: 2px 8px; border: 0; background: transparent; color: var(--rd-muted); font-size: 11px; cursor: pointer; text-align: left; }
+.rd-session-banner-grid { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0; padding: 2px 10px 8px; }
+.rd-session-banner-row { display: flex; gap: 6px; align-items: baseline; }
+.rd-session-banner-row dt { color: var(--rd-muted); }
+.rd-session-banner-row dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+/* ---- Scrollback search row ---- */
+.rd-term-search { display: flex; align-items: center; gap: 4px; margin: 4px 8px 0; }
+.rd-term-search .rd-search { flex: 1 1 auto; margin: 0; }
 .rd-host-led--connected { border-color: var(--rd-ok); background: var(--rd-ok); box-shadow: 0 0 6px color-mix(in srgb, var(--rd-ok) 50%, transparent); }
 .rd-host-led--connecting { border-color: var(--rd-warn); background: var(--rd-warn); animation: rd-pulse 1s ease-in-out infinite; }
 .rd-host-led--error { border-color: var(--rd-danger); background: var(--rd-danger); }
+/* KEX-only reachability (no open session): dimmer than the live LEDs. */
+.rd-host-led--reachable { border-color: color-mix(in srgb, var(--rd-ok) 55%, transparent); background: color-mix(in srgb, var(--rd-ok) 55%, transparent); }
+.rd-host-led--unreachable { border-color: color-mix(in srgb, var(--rd-danger) 55%, transparent); background: color-mix(in srgb, var(--rd-danger) 55%, transparent); }
 .rd-host-badge { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--rd-accent); color: var(--rd-on-accent); font-size: 10px; font-style: normal; font-weight: 700; vertical-align: 1px; }
 .rd-host-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .rd-chip { padding: 1px 7px; border: 1px solid var(--rd-border); border-radius: 999px; background: var(--rd-chip); color: var(--rd-fg-2); font-size: 10px; line-height: 1.5; }

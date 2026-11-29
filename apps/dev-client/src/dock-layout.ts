@@ -29,10 +29,10 @@ export function clampSftpWidth(width: number, containerWidth: number): number {
   return Math.min(max, Math.max(MIN_SFTP_WIDTH, Math.round(width)));
 }
 
-/** Arrow keys nudge a right-docked pane (Left widens it, Right narrows it); Home/End jump to the limits. */
+/** Arrow keys nudge the left-docked file pane (Left narrows it, Right widens it); Home/End jump to the limits. */
 export function resizeSftpWidthWithKey(width: number, key: string, containerWidth: number, step = 24): number {
-  if (key === 'ArrowLeft') return clampSftpWidth(width + step, containerWidth);
-  if (key === 'ArrowRight') return clampSftpWidth(width - step, containerWidth);
+  if (key === 'ArrowLeft') return clampSftpWidth(width - step, containerWidth);
+  if (key === 'ArrowRight') return clampSftpWidth(width + step, containerWidth);
   if (key === 'Home') return clampSftpWidth(MIN_SFTP_WIDTH, containerWidth);
   if (key === 'End') return clampSftpWidth(Number.MAX_SAFE_INTEGER, containerWidth);
   return width;

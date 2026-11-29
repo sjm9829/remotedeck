@@ -12,6 +12,8 @@ import type { ResolvedConfig } from './config.js';
 import { registerRoutes } from './routes.js';
 import { attachWebSocketServer as attachWs } from './ws.js';
 import { constantTimeTokenEquals, extractBearer } from './auth.js';
+import { createLivenessChecker } from './liveness.js';
+import { Ssh2Transport } from './transport-ssh2.js';
 
 export const HEALTH_PATH = '/healthz';
 export const VERSION = '0.2.0';
@@ -24,6 +26,8 @@ export interface AppDeps {
   manager?: SessionManager;
   sftpManager?: SftpSessionManager;
   ticketStore?: TicketStore;
+  /** Transport used for host liveness probes; defaults to a real one with a short timeout. */
+  livenessTransport?: SshTransport;
 }
 export interface AppHandle {
   app: FastifyInstance;
@@ -74,7 +78,8 @@ export function createApp(deps: AppDeps, opts: { logger?: boolean; idleTimeoutMs
   });
 
   app.get(HEALTH_PATH, async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
-  registerRoutes(app, { store, manager, ticketStore, startTime: Date.now(), version: VERSION });
+  const livenessTransport = deps.livenessTransport ?? new Ssh2Transport({ readyTimeoutMs: 3_000 });
+  registerRoutes(app, { store, manager, ticketStore, startTime: Date.now(), version: VERSION, checkHost: createLivenessChecker(livenessTransport) });
   registerSftpRoutes(app, { sftpManager });
 
   const attachWebSocketServer = attachWs(app, { manager, ticketStore });

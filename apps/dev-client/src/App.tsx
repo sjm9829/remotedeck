@@ -20,6 +20,8 @@ import { folderNames, folderOf, groupHosts, normalizeFolderName, renameFolderTag
 import { hasArchivedTag, hostLiveStates, needsCloseConfirm, setArchivedTag, sortHosts } from './host-order.js';
 import { loadRecent, saveRecent, touchRecent, welcomeRecentHosts, type RecentMap } from './host-recent.js';
 import { FONT_MAX, FONT_MIN, TERMINAL_FONT_FAMILY, TERMINAL_SCROLLBACK, defaultFontSize, loadCollapsedFolders, loadDock, loadFontSize, loadSidebarHidden, saveCollapsedFolders, saveDock, saveFontSize, saveSidebarHidden, stepFontSize, type SftpDock } from './terminal-prefs.js';
+import { sessionBannerRows } from './session-banner.js';
+import { SearchAddon } from '@xterm/addon-search';
 import { DEFAULT_SFTP_HEIGHT, MAX_SFTP_HEIGHT, MIN_SFTP_HEIGHT, clampSftpHeight, resizeSftpWithKey } from './split-layout.js';
 import { buildCredentialRequest, emptyCredentialDraft, type NewCredentialDraft } from './credential-draft.js';
 import { persistHost } from './host-save.js';
@@ -182,6 +184,25 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const savedPane = savedPaneRef.current;
   const [sshState, setSshState] = useState<SshUiState>('idle');
   const [sshStatus, setSshStatus] = useState('연결 전');
+  // MobaXterm-style connection info banner; open by default, collapsible per mount.
+  const [bannerOpen, setBannerOpen] = useState(true);
+  // Scrollback search (SearchAddon): toolbar button or Ctrl/Cmd+F opens the row.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchAddonRef = useRef<SearchAddon | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const openSearchRef = useRef<() => void>(() => undefined);
+  openSearchRef.current = () => setSearchOpen(true);
+  useEffect(() => { if (searchOpen) requestAnimationFrame(() => searchInputRef.current?.focus()); }, [searchOpen]);
+  const findInTerminal = (dir: 'next' | 'previous'): void => {
+    const addon = searchAddonRef.current; const term = searchQuery.trim();
+    if (!addon || term === '') return;
+    if (dir === 'next') addon.findNext(term); else addon.findPrevious(term);
+  };
+  const closeSearch = (): void => {
+    setSearchOpen(false);
+    try { searchAddonRef.current?.clearDecorations(); } catch { /* addon without decorations */ }
+  };
   const [sessionId, setSessionId] = useState(tab.sessionId ?? '');
   const [pendingTrust, setPendingTrust] = useState<PendingSshTrust | null>(null);
   const sshRunner = useMemo(() => createExclusiveRunner(), []);
@@ -255,6 +276,8 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const toggleSort = (key: SortKey) => { if (key === sortKey) setSortDir((current) => current === 'asc' ? 'desc' : 'asc'); else { setSortKey(key); setSortDir('asc'); } };
   const sortedFiles = useMemo(() => sortEntries(sftpFiles, sortKey, sortDir), [sftpFiles, sortKey, sortDir]);
   const [sftpBusy, setSftpBusy] = useState(false);
+  // Byte-level progress of the current upload (XHR onprogress), shown in the pane title.
+  const [uploadProgress, setUploadProgress] = useState<{ name: string; percent: number } | null>(null);
   const [sftpStatus, setSftpStatus] = useState('연결 전');
   const [sftpError, setSftpError] = useState('');
   const [sftpTrust, setSftpTrust] = useState<SftpTrust | null>(null);
@@ -336,18 +359,18 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const uploadFlow = useMemo(() => createUploadFlow(async (file, overwrite) => {
     const id = sftpIdRef.current; if (!id) return;
     const { side, dir } = uploadTarget.current;
-    setSftpBusy(true); setSftpError(''); setSftpStatus(`업로드 중 · ${file.name}`);
-    try { await client.sftpUpload(id, joinSftpPath(dir, file.name), file, overwrite); await loadSide(side, id, dir); notifyRef.current(`업로드 완료 · ${file.name}`); }
-    catch (error) { setSftpError((error as Error).message); } finally { setSftpBusy(false); }
+    setSftpBusy(true); setSftpError(''); setSftpStatus(`업로드 중 · ${file.name}`); setUploadProgress({ name: file.name, percent: 0 });
+    try { await client.sftpUpload(id, joinSftpPath(dir, file.name), file, overwrite, (percent) => setUploadProgress({ name: file.name, percent })); await loadSide(side, id, dir); notifyRef.current(`업로드 완료 · ${file.name}`); }
+    catch (error) { setSftpError((error as Error).message); } finally { setSftpBusy(false); setUploadProgress(null); }
   }), [client, loadSide]);
   const batchUpload = useMemo(() => createBatchUploadFlow<File>(
     (file) => file.name,
     async (file, overwrite) => {
       const id = sftpIdRef.current; if (!id) return;
       const { side, dir } = uploadTarget.current;
-      setSftpBusy(true); setSftpError(''); setSftpStatus(`업로드 중 · ${file.name}`);
-      try { await client.sftpUpload(id, joinSftpPath(dir, file.name), file, overwrite); await loadSide(side, id, dir); notifyRef.current(`업로드 완료 · ${file.name}`); }
-      catch (error) { setSftpError((error as Error).message); } finally { setSftpBusy(false); }
+      setSftpBusy(true); setSftpError(''); setSftpStatus(`업로드 중 · ${file.name}`); setUploadProgress({ name: file.name, percent: 0 });
+      try { await client.sftpUpload(id, joinSftpPath(dir, file.name), file, overwrite, (percent) => setUploadProgress({ name: file.name, percent })); await loadSide(side, id, dir); notifyRef.current(`업로드 완료 · ${file.name}`); }
+      catch (error) { setSftpError((error as Error).message); } finally { setSftpBusy(false); setUploadProgress(null); }
     },
   ), [client, loadSide]);
 
@@ -356,6 +379,9 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     // No convertEol: the SSH PTY already sends CRLF, and readline/TUIs use a bare LF to move the cursor down one row in the same column. Converting it to CRLF misplaced redrawn long command lines.
     const terminal = new Terminal({ cols: 80, rows: 24, fontSize: fontSizeRef.current, fontFamily: TERMINAL_FONT_FAMILY, scrollback: TERMINAL_SCROLLBACK, macOptionIsMeta: true, allowProposedApi: true, theme: terminalTheme() });
     const fit = new FitAddon(); terminal.loadAddon(fit); terminal.loadAddon(new WebLinksAddon());
+    // Scrollback search: the addon highlights matches; the toolbar row drives it.
+    let search: SearchAddon | null = null;
+    try { search = new SearchAddon(); terminal.loadAddon(search); } catch { /* search unavailable */ }
     // Unicode 11 widths keep Korean/emoji cells aligned in TUIs (Codex, htop, tmux).
     try { terminal.loadAddon(new Unicode11Addon()); terminal.unicode.activeVersion = '11'; } catch { /* keep default widths */ }
     terminal.open(termEl.current); terminal.writeln(`${hostNameRef.current} — 연결 대기`);
@@ -398,6 +424,13 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     }
     terminal.onData((data) => { const socket = wsRef.current; if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'input', data: { data } })); });
     terminal.attachCustomKeyEventHandler((event) => {
+      // Ctrl/Cmd+F opens the scrollback search row instead of the browser find,
+      // which cannot see inside the canvas terminal.
+      if (event.type === 'keydown' && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        openSearchRef.current();
+        return false;
+      }
       // Ctrl/Cmd+C with a selection copies it (like Windows Terminal) instead of sending ^C.
       // Ctrl+V: xterm.js would send ^V to the shell and cancel the browser's paste. Leaving the
       // key alone lets the browser fire a real paste event (text, or an image handled above).
@@ -418,8 +451,8 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       return res.data !== null;
     });
     const controller = createResizeController({ fit, getSize: () => ({ rows: terminal.rows, cols: terminal.cols }), send: (size) => { const socket = wsRef.current; if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', data: size })); }, target: termEl.current });
-    controller.start(); termRef.current = terminal; ctrlRef.current = controller;
-    return () => { for (const cleanup of cleanups) cleanup(); copyTerminalRef.current = () => false; controller.dispose(); closeSocketRef(wsRef); terminal.dispose(); termRef.current = null; ctrlRef.current = null; modifierRef.current = NO_MODIFIERS; };
+    controller.start(); termRef.current = terminal; ctrlRef.current = controller; searchAddonRef.current = search;
+    return () => { for (const cleanup of cleanups) cleanup(); copyTerminalRef.current = () => false; controller.dispose(); closeSocketRef(wsRef); terminal.dispose(); termRef.current = null; ctrlRef.current = null; searchAddonRef.current = null; modifierRef.current = NO_MODIFIERS; };
   }, [terminalKey]);
   useEffect(() => { if (active) requestAnimationFrame(() => ctrlRef.current?.fitNow()); }, [active, sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dockMode]);
   useEffect(() => { const terminal = termRef.current; if (!terminal || terminal.options.fontSize === fontSize) return; terminal.options.fontSize = fontSize; requestAnimationFrame(() => ctrlRef.current?.fitNow()); }, [fontSize]);
@@ -454,9 +487,10 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       const now = new Date(); const paths: string[] = [];
       for (const [index, file] of images.entries()) {
         const name = pasteImageName(file.type, now, index);
-        await client.sftpUpload(id, joinSftpPath(PASTE_IMAGE_DIR, name), file, false);
+        await client.sftpUpload(id, joinSftpPath(PASTE_IMAGE_DIR, name), file, false, (percent) => setUploadProgress({ name, percent }));
         paths.push(`/${PASTE_IMAGE_DIR}/${name}`);
       }
+      if (mountedRef.current) setUploadProgress(null);
       if (!mountedRef.current) return;
       termRef.current?.paste(`${paths.join(' ')} `);
       termRef.current?.focus();
@@ -812,7 +846,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const stopDrag = (event: ReactPointerEvent<HTMLDivElement>) => { if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null; };
   const resizeWithKeyboard = (event: KeyboardEvent<HTMLDivElement>) => { const height = resizeSftpWithKey(sftpHeight, event.key); if (height !== sftpHeight) { event.preventDefault(); setSftpHeight(height); } };
   const startDragW = (event: ReactPointerEvent<HTMLDivElement>) => { dragWRef.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: sftpWidth }; event.currentTarget.setPointerCapture(event.pointerId); };
-  const dragW = (event: ReactPointerEvent<HTMLDivElement>) => { const current = dragWRef.current; if (current?.pointerId === event.pointerId) setSftpWidth(clampSftpWidth(current.startWidth + current.startX - event.clientX, containerWidth)); };
+  const dragW = (event: ReactPointerEvent<HTMLDivElement>) => { const current = dragWRef.current; if (current?.pointerId === event.pointerId) setSftpWidth(clampSftpWidth(current.startWidth + event.clientX - current.startX, containerWidth)); };
   const stopDragW = (event: ReactPointerEvent<HTMLDivElement>) => { if (dragWRef.current?.pointerId === event.pointerId) dragWRef.current = null; };
   const resizeWidthWithKeyboard = (event: KeyboardEvent<HTMLDivElement>) => { const width = resizeSftpWidthWithKey(sftpWidth, event.key, containerWidth); if (width !== sftpWidth) { event.preventDefault(); setSftpWidth(width); } };
   const segmentKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -826,8 +860,13 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
 
   const terminalPanelId = `${tab.id}-terminal`; const filesPanelId = `${tab.id}-files`;
   return <section id={`${tab.id}-panel`} role="tabpanel" className="rd-workspace" aria-label={`${tab.label} 작업 공간`} hidden={!active} data-workspace-id={tab.id}>
-    <div className="rd-workspace-toolbar"><div className="rd-target"><strong>{host.name}</strong><span>{host.username}@{host.hostname}:{host.port}</span></div><span className={`rd-state rd-state--${sshState}`}>{sshStatus}</span>{latencyMs !== null && <span className="rd-latency" data-level={latencyMs >= 150 ? 'slow' : latencyMs >= 60 ? 'fair' : 'good'} title="브라우저에서 서버까지 왕복 시간입니다. 키를 누른 뒤 글자가 보이기까지 최소 이만큼 걸립니다.">지연 {latencyMs}ms</span>}{reconnectLabel(sshState) && <button className="compact rd-reconnect" onClick={manualReconnect}>{reconnectLabel(sshState)}</button>}<span className="rd-clip-controls" role="group" aria-label="터미널 클립보드"><button className="rd-font-btn" title="선택한 내용 복사 · 선택이 없으면 터미널 내용을 글자로 열어 고를 수 있습니다" onClick={copyFromTerminal}>복사</button><button className="rd-font-btn" title="클립보드 붙여넣기 · 이미지는 서버에 올린 뒤 경로를 입력합니다" onClick={() => void pasteClipboard()}>붙여넣기</button></span><span className="rd-font-controls" role="group" aria-label="터미널 글자 크기"><button className="rd-font-btn" aria-label="글자 작게" disabled={fontSize <= FONT_MIN} onClick={() => onFontStep?.(-1)}>A−</button><span className="rd-font-size" aria-live="polite">{fontSize}</span><button className="rd-font-btn" aria-label="글자 크게" disabled={fontSize >= FONT_MAX} onClick={() => onFontStep?.(1)}>A+</button></span></div>
+    <div className="rd-workspace-toolbar"><div className="rd-target"><strong>{host.name}</strong><span>{host.username}@{host.hostname}:{host.port}</span></div><span className={`rd-state rd-state--${sshState}`}>{sshStatus}</span>{latencyMs !== null && <span className="rd-latency" data-level={latencyMs >= 150 ? 'slow' : latencyMs >= 60 ? 'fair' : 'good'} title="브라우저에서 서버까지 왕복 시간입니다. 키를 누른 뒤 글자가 보이기까지 최소 이만큼 걸립니다.">지연 {latencyMs}ms</span>}{reconnectLabel(sshState) && <button className="compact rd-reconnect" onClick={manualReconnect}>{reconnectLabel(sshState)}</button>}<button className="rd-font-btn" title="터미널 내용 검색 (Ctrl+F)" onClick={() => setSearchOpen(true)}>검색</button><span className="rd-clip-controls" role="group" aria-label="터미널 클립보드"><button className="rd-font-btn" title="선택한 내용 복사 · 선택이 없으면 터미널 내용을 글자로 열어 고를 수 있습니다" onClick={copyFromTerminal}>복사</button><button className="rd-font-btn" title="클립보드 붙여넣기 · 이미지는 서버에 올린 뒤 경로를 입력합니다" onClick={() => void pasteClipboard()}>붙여넣기</button></span><span className="rd-font-controls" role="group" aria-label="터미널 글자 크기"><button className="rd-font-btn" aria-label="글자 작게" disabled={fontSize <= FONT_MIN} onClick={() => onFontStep?.(-1)}>A−</button><span className="rd-font-size" aria-live="polite">{fontSize}</span><button className="rd-font-btn" aria-label="글자 크게" disabled={fontSize >= FONT_MAX} onClick={() => onFontStep?.(1)}>A+</button></span></div>
     {pendingTrust && <div className="rd-trust" role="alert"><strong>SSH 호스트 키를 확인해 주세요.</strong><code>{pendingTrust.fingerprint}</code><button className="primary compact" onClick={() => void approveTrust()}>신뢰하고 기존 세션 연결</button></div>}
+    <div className="rd-session-banner" data-open={bannerOpen}>
+      <button type="button" className="rd-session-banner-toggle" aria-expanded={bannerOpen} onClick={() => setBannerOpen((open) => !open)}>{bannerOpen ? '▾ 서버 정보' : '▸ 서버 정보'}</button>
+      {bannerOpen && <dl className="rd-session-banner-grid">{sessionBannerRows(host, { status: sshStatus, sessionId: sessionId || null, latencyMs }).map((row) => <div key={row.label} className="rd-session-banner-row"><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
+    </div>
+    {searchOpen && <div className="rd-term-search" role="search"><label className="rd-search"><span aria-hidden="true">⌕</span><input ref={searchInputRef} type="search" aria-label="터미널 내용 검색" placeholder="터미널 내용 검색" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); findInTerminal(event.shiftKey ? 'previous' : 'next'); } else if (event.key === 'Escape') { event.preventDefault(); closeSearch(); } }} /></label><button className="rd-font-btn" aria-label="이전 일치" onClick={() => findInTerminal('previous')}>이전</button><button className="rd-font-btn" aria-label="다음 일치" onClick={() => findInTerminal('next')}>다음</button><button className="rd-font-btn" aria-label="검색 닫기" onClick={closeSearch}>닫기</button></div>}
     <div className="rd-mobile-segments" role="tablist" aria-label={`${host.name} 작업 보기`} onKeyDown={segmentKeyDown}><button id={`${tab.id}-terminal-tab`} role="tab" aria-selected={mobileView === 'terminal'} aria-controls={terminalPanelId} tabIndex={mobileView === 'terminal' ? 0 : -1} onClick={() => { setCollapsedPanes(EXPANDED_PANES); setMobileView('terminal'); }}>Terminal</button><button id={`${tab.id}-files-tab`} role="tab" aria-selected={mobileView === 'files'} aria-controls={filesPanelId} tabIndex={mobileView === 'files' ? 0 : -1} onClick={() => { setCollapsedPanes(EXPANDED_PANES); setMobileView('files'); }}>Files</button></div>
     <div className="rd-mobile-keys" role="toolbar" aria-label={`${host.name} 특수 키`} data-active={mobileView}>
       <div className="rd-mobile-keys-row">
@@ -846,7 +885,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       {!sftpCollapsed && !sshCollapsed && (dockMode === 'right'
         ? <div className="rd-divider rd-divider--v" role="separator" aria-label="터미널과 SFTP 패널 너비" aria-orientation="vertical" aria-valuemin={MIN_SFTP_WIDTH} aria-valuemax={Math.max(MIN_SFTP_WIDTH, containerWidth)} aria-valuenow={sftpWidth} tabIndex={0} onPointerDown={startDragW} onPointerMove={dragW} onPointerUp={stopDragW} onPointerCancel={stopDragW} onKeyDown={resizeWidthWithKeyboard} />
         : <div className="rd-divider" role="separator" aria-label="SSH와 SFTP 패널 높이" aria-orientation="horizontal" aria-valuemin={MIN_SFTP_HEIGHT} aria-valuemax={MAX_SFTP_HEIGHT} aria-valuenow={sftpHeight} tabIndex={0} onPointerDown={startDrag} onPointerMove={drag} onPointerUp={stopDrag} onPointerCancel={stopDrag} onKeyDown={resizeWithKeyboard} />)}
-      <aside id={filesPanelId} role="tabpanel" className="rd-sftp-pane" aria-label={`${host.name} SFTP 파일`} data-collapsed={sftpCollapsed} data-slim={Boolean(sftpId) && !sftpCollapsed && !dual} style={!sftpCollapsed && !sshCollapsed ? (dockMode === 'right' ? { width: sftpWidth } : { height: sftpHeight }) : undefined}><div className="rd-pane-title"><span>SFTP</span><span className="rd-pane-title-actions"><span className={sftpError ? 'error' : ''}>{sftpBusy ? '작업 중…' : sftpStatus}</span><button className="rd-pane-collapse" aria-pressed={dual} aria-label="SFTP 창 분할" title="두 개의 파일 창을 나란히 표시" onClick={toggleDual}>분할</button>{dockAvailable && <button className="rd-pane-collapse" aria-label={dockMode === 'right' ? '파일 창을 아래로' : '파일 창을 오른쪽으로'} onClick={toggleDock}>{dockMode === 'right' ? '아래로' : '오른쪽으로'}</button>}<button className="rd-pane-collapse" aria-label={`SFTP ${sftpCollapsed ? '펼치기' : '접기'}`} aria-expanded={!sftpCollapsed} onClick={toggleSftpCollapsed}>{sftpCollapsed ? '펼치기' : '접기'}</button></span></div><div className="rd-sftp-body">
+      <aside id={filesPanelId} role="tabpanel" className="rd-sftp-pane" aria-label={`${host.name} SFTP 파일`} data-collapsed={sftpCollapsed} data-slim={Boolean(sftpId) && !sftpCollapsed && !dual} style={!sftpCollapsed && !sshCollapsed ? (dockMode === 'right' ? { width: sftpWidth } : { height: sftpHeight }) : undefined}><div className="rd-pane-title"><span>SFTP</span><span className="rd-pane-title-actions"><span className={sftpError ? 'error' : ''}>{sftpBusy ? (uploadProgress ? `업로드 ${uploadProgress.percent}% · ${uploadProgress.name}` : '작업 중…') : sftpStatus}</span><button className="rd-pane-collapse" aria-pressed={dual} aria-label="SFTP 창 분할" title="두 개의 파일 창을 나란히 표시" onClick={toggleDual}>분할</button>{dockAvailable && <button className="rd-pane-collapse" aria-label={dockMode === 'right' ? '파일 창을 아래로' : '파일 창을 오른쪽으로'} onClick={toggleDock}>{dockMode === 'right' ? '아래로' : '오른쪽으로'}</button>}<button className="rd-pane-collapse" aria-label={`SFTP ${sftpCollapsed ? '펼치기' : '접기'}`} aria-expanded={!sftpCollapsed} onClick={toggleSftpCollapsed}>{sftpCollapsed ? '펼치기' : '접기'}</button></span></div><div className="rd-sftp-body">
         {sftpTrust && <div className="rd-trust compact-trust" role="alert"><span>SFTP 키 확인</span><code>{sftpTrust.fingerprint}</code><button className="primary compact" onClick={() => void approveSftpTrust()}>신뢰</button></div>}
         {sftpError && !sftpId && <div className="rd-sftp-unavailable" role="status">파일 패널만 사용할 수 없습니다.<br />{sftpError}<button className="compact" onClick={() => void connectSftp()}>다시 시도</button></div>}
         {sftpError && sftpId && <div className="rd-sftp-error" role="alert"><span>{sftpError}</span><button className="icon" aria-label="오류 닫기" onClick={() => setSftpError('')}>×</button></div>}
@@ -912,6 +951,29 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState(false); const drawerButtonRef = useRef<HTMLButtonElement | null>(null); const drawerRef = useRef<HTMLElement | null>(null);
   const refreshCatalog = useCallback(async () => { if (!client) { setCatalogState('error'); setCatalogStatus('개발 연결 설정을 입력해 주세요.'); return; } setCatalogState('loading'); setCatalogStatus('호스트 불러오는 중…'); try { const [nextHosts, nextCredentials] = await Promise.all([client.listHosts(), client.listCredentials()]); setHosts(nextHosts); setCredentials(nextCredentials); setCatalogState('ready'); setCatalogStatus(nextHosts.length ? `${nextHosts.length}개 호스트` : '저장된 호스트가 없습니다.'); } catch (error) { setCatalogState('error'); setCatalogStatus(`목록 오류 · ${(error as Error).message}`); } }, [client]);
   useEffect(() => { void refreshCatalog(); }, [refreshCatalog]);
+  // Host reachability (liveness): poll the KEX-only probe every 30s so the host
+  // list shows whether each server is up even with no open session. Sequential
+  // requests + server-side TTL cache keep the probe load tiny.
+  const [hostReach, setHostReach] = useState<Record<string, { alive: boolean; code: string }>>({});
+  useEffect(() => {
+    if (!client || catalogState !== 'ready') return;
+    let cancelled = false;
+    const poll = async () => {
+      for (const host of hosts) {
+        if (cancelled) return;
+        if (isArchivedHost(host)) continue;
+        try {
+          const result = await client.hostLiveness(host.id);
+          if (!cancelled) setHostReach((current) => ({ ...current, [host.id]: { alive: result.alive, code: result.code } }));
+        } catch {
+          if (!cancelled) setHostReach((current) => ({ ...current, [host.id]: { alive: false, code: 'error' } }));
+        }
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 30_000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [client, catalogState, hosts]);
   // Persist tab layout to sessionStorage so tab navigation in Workbench does not lose sessions.
   useEffect(() => {
     saveTabState({ tabs: tabs.tabs.map((t) => ({ id: t.id, hostId: t.hostId, label: t.label, ...(t.sessionId ? { sessionId: t.sessionId } : {}) })), activeTabId: tabs.activeTabId });
@@ -1038,10 +1100,14 @@ export function App() {
   const groups = groupHosts(visibleHosts);
   const renderHostRow = (host: Host, inFolder: boolean) => {
     const live = liveByHost.get(host.id); const liveStatus = live?.status ?? 'idle';
-    const liveLabel = liveStatus === 'connected' ? '연결됨' : liveStatus === 'connecting' ? '연결 중' : liveStatus === 'error' ? '연결 오류' : '연결 안 됨';
+    // With no open tab the LED falls back to the KEX-only reachability probe
+    // (dim green = reachable, dim red = unreachable) instead of a blind gray.
+    const reach = hostReach[host.id];
+    const ledStatus = liveStatus !== 'idle' ? liveStatus : reach ? (reach.alive ? 'reachable' : 'unreachable') : 'idle';
+    const liveLabel = liveStatus === 'connected' ? '연결됨' : liveStatus === 'connecting' ? '연결 중' : liveStatus === 'error' ? '연결 오류' : ledStatus === 'reachable' ? '서버 도달 가능 (세션 없음)' : ledStatus === 'unreachable' ? `서버 도달 불가${reach && reach.code !== 'ok' && reach.code !== 'error' ? ` · ${reach.code}` : ''}` : '연결 안 됨';
     const tagText = visibleTags(host.tags).join(', ');
     return <li key={host.id} className={inFolder ? 'rd-host-child' : undefined} data-archived={isArchivedHost(host)} data-selected={selectedHostId === host.id} data-dragging={dragHostId === host.id || undefined} draggable onDragStart={(event) => { event.dataTransfer.setData('text/x-remotedeck-host', host.id); event.dataTransfer.effectAllowed = 'move'; setDragHostId(host.id); }} onDragEnd={() => { setDragHostId(null); setDropFolder(null); }}>
-      <button className="rd-host-open" aria-pressed={selectedHostId === host.id} title={tagText ? `눌러서 열기 · 태그: ${tagText}` : '눌러서 열기'} onClick={() => selectHost(host)}><span className={`rd-host-led rd-host-led--${liveStatus}`} role="img" aria-label={`${liveLabel}${live ? ` · 탭 ${live.count}개` : ''}`} title={liveLabel} /><span className="rd-host-copy"><strong>{host.name}{live && live.count > 1 && <em className="rd-host-badge" aria-hidden="true">{live.count}</em>}{!host.hostKeyTrusted && <span className="rd-host-warn" role="img" aria-label="처음 연결할 때 호스트 키 확인이 필요합니다" title="처음 연결할 때 호스트 키 확인이 필요합니다">⚠</span>}</strong><small>{host.username}@{host.hostname}:{host.port}</small></span></button>
+      <button className="rd-host-open" aria-pressed={selectedHostId === host.id} title={tagText ? `눌러서 열기 · 태그: ${tagText}` : '눌러서 열기'} onClick={() => selectHost(host)}><span className={`rd-host-led rd-host-led--${ledStatus}`} role="img" aria-label={`${liveLabel}${live ? ` · 탭 ${live.count}개` : ''}`} title={liveLabel} /><span className="rd-host-copy"><strong>{host.name}{live && live.count > 1 && <em className="rd-host-badge" aria-hidden="true">{live.count}</em>}{!host.hostKeyTrusted && <span className="rd-host-warn" role="img" aria-label="처음 연결할 때 호스트 키 확인이 필요합니다" title="처음 연결할 때 호스트 키 확인이 필요합니다">⚠</span>}</strong><small>{host.username}@{host.hostname}:{host.port}</small></span></button>
       <button className="icon rd-host-new-tab" aria-label={`${host.name} 새 탭 열기`} title="같은 호스트로 새 탭 열기" onClick={() => openHost(host)}>＋</button>
       <button className="icon rd-host-edit" aria-label={`${host.name} 편집`} onClick={() => { setModalError(''); setModalHost(host); }}>✎</button>
     </li>;

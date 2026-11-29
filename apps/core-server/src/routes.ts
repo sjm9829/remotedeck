@@ -3,8 +3,9 @@ import type { Store } from '@remotedeck/core/store';
 import type { SessionManager } from '@remotedeck/core/session/manager';
 import type { TicketStore } from '@remotedeck/core/ticket';
 import { v4 as uuidv4 } from 'uuid';
+import type { LivenessChecker } from './liveness.js';
 
-export interface RouteDeps { store: Store; manager: SessionManager; ticketStore: TicketStore; startTime: number; version: string; }
+export interface RouteDeps { store: Store; manager: SessionManager; ticketStore: TicketStore; startTime: number; version: string; checkHost: LivenessChecker; }
 
 const CRED_TYPES = new Set(['key', 'password', 'agent']);
 const FINGERPRINT_RE = /^SHA256:[A-Za-z0-9+/=]+$/;
@@ -14,7 +15,7 @@ function fail(reply: FastifyReply, status: number, code: string, message: string
 }
 
 export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
-  const { store, manager, ticketStore, startTime, version } = deps;
+  const { store, manager, ticketStore, startTime, version, checkHost } = deps;
 
   app.get('/api/status', async () => {
     const c = store.statusCounts();
@@ -88,6 +89,14 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     if (!store.getHost(req.params.id)) return fail(reply, 404, 'not_found', 'host not found');
     await manager.trustHost(req.params.id, b.fingerprint);
     return { data: store.getHost(req.params.id) };
+  });
+
+  // Reachability probe: KEX-only SSH connect (no authentication attempt), short
+  // timeout + TTL cache in the checker. Resolves with { alive, code, checkedAt }.
+  app.get<{ Params: { id: string } }>('/api/hosts/:id/liveness', async (req, reply) => {
+    const h = store.getHost(req.params.id);
+    if (!h) return fail(reply, 404, 'not_found', 'host not found');
+    return { data: await checkHost(h) };
   });
 
   // ---- credentials (never return the secret) ----
