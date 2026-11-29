@@ -2,6 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
 import '@xterm/xterm/css/xterm.css';
+import './vendor/jmlab-ui/css/tokens.css';
+import './vendor/jmlab-ui/css/app-frame.css';
 import './App.css';
 import { initTheme } from './theme.js';
 

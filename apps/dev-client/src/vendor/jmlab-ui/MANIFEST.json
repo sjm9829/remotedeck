@@ -1,0 +1,27 @@
+{
+  "source": "jmlab-ui",
+  "commit": "8ab3bd56832979480994a487c97e7edc9890cad3",
+  "dirty": false,
+  "files": {
+    "check-vendored.mjs": "059e751bfce6a12f1619957ba0dac0429857bf842e61aa055afa19f4cd40e8d7",
+    "css/app-frame.css": "9867eaa54a8c6ba095dd98fda582b49961f28f9184b16bc2282285b1d9c081ca",
+    "css/primitives.css": "9a14941a8f7418720ec4e983f47e3282163aeaea25437a75c542c8d1e3857576",
+    "css/tokens.css": "2c032c9d911d7078728d20d04e6d26be4adab4a7f4a76e596d504a383c7b80cb",
+    "react/ActionMenu.tsx": "380db3b0716e3fcac2196f7e042ce20b490eb89ecfe5edbb93c5c734ea5bc6c9",
+    "react/breakpoints.ts": "78657bba76e5cebdb1faf94989ada1f6ad0b7edd0f900f98bf4c184a868f67c9",
+    "react/ConfirmDialog.tsx": "a502525dfec5d02df884a5fc1fe63f215020a70eabe85f6bc5d40cccc2e41690",
+    "react/embed.ts": "5f8f9f6e61efa55970fb52662add0e94f1ec131a395a2da4c923f18545826fc0",
+    "react/EmptyState.tsx": "3eb1681b6c6acab26fe7f12593d4330450ce0dc5c5a3f53d0aff7cd32850ea03",
+    "react/HelpPopover.tsx": "7a1b698cb529c3d703bb16f8f4f7ccaef6cbee93a4aad2cdae98c8bd9f610937",
+    "react/Icon.tsx": "313c0375bbbc9ec8c41545bd9be979dc5994895049638cbcfddbbc4d8f91f0ae",
+    "react/MasterDetail.tsx": "720866fdb513ee9ede197465ae02a84bd4ad096833af071f15d4750d336616d6",
+    "react/SegmentedTabs.tsx": "427137d55d981ae4871b731e9b3827e46fc26e5ced6b89379c0d2f18f1f47e05",
+    "react/splitSize.ts": "937c6a8c2eb72d165a5060b5dbb73aaa56898d93109f926c10a41172267e391c",
+    "react/tabs.ts": "e34680f18224ccc56e9a443a77e872eb59c77d55c9d05f40699d050a399eaf85",
+    "react/themeSync.ts": "01b704a68304d33f899096d7a47933a07a890561217696cec5316830784f4bd5",
+    "react/toast.tsx": "e12150f3b7cc2bf8aaffd092ad5bb862d60663023e0593db8eec6598aa9ac21e",
+    "react/ToolShell.tsx": "4282ebd51f39c3628aba641a16471b43f3d7865121127b9f8367f180a47a8074",
+    "react/useMedia.ts": "5d7f39d7c3619ddc7788b47b7f0d7d9c9810a976f9761ca7899e2178dde01870",
+    "react/useWidthAtLeast.ts": "4e1ad80d3f121cb662787c7b388446c92d7aa31b40012847ac88f926d9eb7808"
+  }
+}

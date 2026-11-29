@@ -1,0 +1,509 @@
+/* Shared Design Master UI primitives (tokens only, zero raw hex/rem values). */
+
+.tool-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.tool-shell-head {
+  gap: var(--space-3);
+}
+
+.tool-shell-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+}
+
+.tool-shell-title h2 {
+  flex: 0 1 auto;
+}
+
+.tool-shell-subtitle {
+  font-size: var(--font-12);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tool-shell-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+}
+
+.tool-body.width-reading {
+  width: 100%;
+  max-width: var(--width-reading);
+  margin-inline: auto;
+}
+
+.tool-body.width-workspace {
+  width: 100%;
+  max-width: var(--width-workspace);
+  margin-inline: auto;
+}
+
+.tool-body.width-full {
+  width: 100%;
+  max-width: none;
+}
+
+/* Responsive two-column master-detail layout */
+.master-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* Two columns once the container itself (measured on .master-detail, JS adds
+   .is-split) is at least MASTER_DETAIL_SPLIT_MIN — the width a 1040 px window
+   used to give it. */
+.master-detail.is-split.has-detail {
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+}
+
+/* 2026-11-28: resizable split (MasterDetail resizeKey). The handle column
+   replaces the gap, so the panes carry their own inline padding instead —
+   without resizeKey the original gap layout is untouched. */
+.master-detail.is-split.has-detail.is-resizable {
+  grid-template-columns: var(--md-master, minmax(0, 1.35fr)) 8px minmax(320px, 1fr);
+  column-gap: 0;
+}
+
+.master-detail.is-split.has-detail.is-resizable .master-pane {
+  padding-inline-end: var(--space-4);
+}
+
+.master-detail.is-resizing {
+  user-select: none;
+}
+
+.master-detail-handle {
+  align-self: stretch;
+  width: 8px;
+  position: relative;
+  cursor: col-resize;
+  touch-action: none;
+  border: none;
+  padding: 0;
+  background: none;
+}
+
+.master-detail-handle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--border-soft);
+}
+
+.master-detail-handle:hover::before {
+  background: var(--link);
+}
+
+.master-detail-handle:focus-visible {
+  outline: 2px dashed var(--focus-border);
+  outline-offset: 2px;
+}
+
+.master-detail-handle:focus-visible::before {
+  background: var(--link);
+}
+
+.master-pane {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-3);
+  /* 2026-11-26: scroll-to-detail / back-to-list land under the sticky top bar. */
+  scroll-margin-top: var(--space-3);
+}
+
+.detail-pane {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-14);
+  padding: var(--space-4);
+  scroll-margin-top: var(--space-3);
+}
+
+/* 2026-11-26: below the split line (the container's own width, 2026-11-27)
+   the detail sits under the list; this bar takes the user back up. */
+.detail-pane-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-bottom: var(--space-3);
+}
+
+.master-detail.is-split .detail-pane {
+  position: sticky;
+  top: var(--space-3);
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+}
+
+/* Segmented tab strip */
+.segmented-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+}
+
+.segmented-tabs [role="tab"] {
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--font-13);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.segmented-tabs [role="tab"]:hover:not(:disabled) {
+  color: var(--text);
+  background: transparent;
+}
+
+.segmented-tabs [role="tab"][aria-selected="true"] {
+  background: var(--bg);
+  color: var(--text-strong);
+  font-weight: 600;
+  box-shadow: 0 1px 3px var(--shadow-color);
+}
+
+/* Compact overflow action menu (...) */
+.action-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.action-menu-trigger {
+  min-width: var(--control-sm);
+  min-height: var(--control-sm);
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--muted);
+}
+
+.action-menu-trigger:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text-strong);
+}
+
+.action-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  min-width: 148px;
+  padding: var(--space-1);
+  border-radius: var(--radius-10);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  display: grid;
+  gap: 2px;
+}
+
+.action-menu-item {
+  width: 100%;
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-7);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--font-13);
+  font-weight: 500;
+  text-align: left;
+  justify-content: flex-start;
+}
+
+.action-menu-item:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.action-menu-item.danger-item {
+  color: var(--danger-text);
+}
+
+/* Header help popover (?) */
+.help-popover-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.help-popover-trigger {
+  min-width: var(--control-sm);
+  min-height: var(--control-sm);
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.help-popover-card {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  width: min(320px, calc(100vw - 32px));
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-14);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--font-13);
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.help-popover-card p {
+  margin: 0;
+}
+
+.help-popover-card p + p {
+  margin-top: var(--space-2);
+}
+
+/* Standardized empty state */
+.empty-state {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--radius-14);
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+}
+
+.empty-state-title {
+  margin: 0;
+  font-size: var(--font-15);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.empty-state-message {
+  margin: 0;
+  max-width: 420px;
+  font-size: var(--font-13);
+  color: var(--muted);
+}
+
+/* Controls and feedback shared by every app (2026-11-29: the Workbench app
+   styles owned these; standalone apps need the same base layer). Values ride
+   on the tokens above, no raw hex or rem. */
+label { display: grid; }
+
+input {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+input:focus-visible, button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 0 16px;
+  min-height: var(--control-md);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: var(--font-13);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  transition: background 0.15s var(--ease), opacity 0.15s, transform 0.08s;
+}
+
+button:hover:not(:disabled) { background: var(--accent-hover); }
+button:active:not(:disabled) { transform: scale(0.98); }
+button:disabled { opacity: 0.5; cursor: default; }
+
+button.secondary {
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 500;
+}
+
+button.secondary:hover:not(:disabled) { background: var(--surface-3); }
+
+button.danger { background: var(--danger-fill); color: var(--on-danger); }
+button.danger:hover:not(:disabled) { background: var(--danger-fill-hover); }
+
+button.small, .button.small {
+  min-height: var(--control-sm);
+  padding: 0 12px;
+  font-size: var(--font-12);
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+button.danger.small { padding: 6px 12px; font-size: var(--font-13); }
+
+a.button {
+  justify-content: center;
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-md);
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--font-13);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+a.button:hover { background: var(--surface-3); }
+
+.muted { line-height: 1.5; color: var(--muted); }
+.small { font-size: var(--font-12); }
+
+/* Pills */
+.badge {
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: var(--font-11);
+  font-weight: 500;
+  letter-spacing: 0;
+  border: 0;
+  background: var(--surface-2);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.badge.live { color: var(--info); background: var(--info-tint); }
+.badge.ok, .badge.status-added { color: var(--ok); background: var(--ok-tint); }
+.badge.attention, .badge.warn { color: var(--warn); background: var(--warn-tint); }
+.badge.bad, .badge.danger, .badge.status-deleted { color: var(--danger-text); background: var(--danger-tint); }
+
+.job-actions { display: flex; gap: 6px; }
+.job-actions:empty { display: none; }
+.job-actions.wrap { flex-wrap: wrap; }
+
+.confirm-dialog {
+  width: min(480px, calc(100vw - 32px));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  padding: 18px 20px;
+}
+
+.confirm-dialog {
+  border: 0;
+  border-radius: var(--radius-20);
+  box-shadow: var(--shadow-pop);
+}
+
+.confirm-dialog::backdrop {
+  background: var(--backdrop);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.confirm-dialog h2 { margin: 0 0 8px; font-size: var(--font-17); font-weight: 600; color: var(--danger-text); }
+.confirm-dialog p { margin: 0 0 10px; line-height: 1.5; }
+.confirm-dialog .job-actions { justify-content: flex-end; margin-top: 12px; }
+.confirm-dialog { overflow-wrap: anywhere; }
+
+.pane-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg);
+}
+
+.pane-header h2 {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-15);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.pane-header button { min-height: 32px; padding: 0 14px; }
+
+/* Toasts */
+.toast-host {
+  position: fixed;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 6px;
+  z-index: 60;
+  pointer-events: none;
+  max-width: min(420px, 92vw);
+}
+
+.toast {
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  font-size: var(--font-13);
+  overflow-wrap: anywhere;
+  background: var(--accent);
+  color: var(--accent-text);
+  border-radius: var(--radius-pill);
+  font-weight: 500;
+  box-shadow: 0 10px 40px var(--shadow-color);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.toast.error { border-color: var(--danger); background: var(--danger-fill); color: var(--on-danger); }
+
+.toast-action {
+  min-height: 0;
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  border-radius: var(--radius-pill);
+  font-size: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toast-action:hover:not(:disabled) { background: color-mix(in srgb, currentColor 14%, transparent); }

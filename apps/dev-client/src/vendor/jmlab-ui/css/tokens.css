@@ -1,0 +1,174 @@
+/* Design Master tokens: near-black monochrome surfaces, light mirror blocks, and scale variables. */
+:root {
+  --bg: #0b0b0c;
+  --surface: #141416;
+  --surface-2: #1c1c1f;
+  --surface-3: #252529;
+  --text: #ececee;
+  --text-strong: #fafafa;
+  --muted: #a3a3ac;
+  --faint: #8b8b94;
+  --border: #2a2a2f;
+  --border-soft: rgba(255, 255, 255, 0.06);
+  --accent: #f4f4f5;
+  --accent-text: #0b0b0c;
+  --link: #9ec5ff;
+  --info: #7cb4ff;
+  --danger: #ff6b63;
+  --ok: #4fd08c;
+  --warn: #f2c35b;
+  --accent-hover: #ffffff;
+  --danger-text: #ff8f88;
+  --danger-fill: #c6352e;
+  --danger-fill-hover: #b42c26;
+  --on-danger: #ffffff;
+  --code-text: #e4e4e7;
+  --scrollbar: #33333a;
+  --control-hover: #303036;
+  --focus-border: #4a4a52;
+  --focus-glow: rgba(255, 255, 255, 0.06);
+  --focus-ring: rgba(158, 197, 255, 0.7);
+  --selection: rgba(158, 197, 255, 0.3);
+  --backdrop: rgba(0, 0, 0, 0.6);
+  --shadow-color: rgba(0, 0, 0, 0.35);
+  --shadow-pop: 0 24px 80px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --glass: rgba(11, 11, 12, 0.82);
+  --glass-raised: rgba(28, 28, 31, 0.92);
+  --login-glow: #17171a;
+  color-scheme: dark;
+
+  --info-tint: color-mix(in srgb, var(--info) 12%, transparent);
+  --ok-tint: color-mix(in srgb, var(--ok) 12%, transparent);
+  --warn-tint: color-mix(in srgb, var(--warn) 12%, transparent);
+  --danger-tint: color-mix(in srgb, var(--danger) 12%, transparent);
+
+  --radius: 12px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+
+  --font-11: 11px;
+  --font-12: 12px;
+  --font-13: 13px;
+  --font-14: 14px;
+  --font-15: 15px;
+  --font-17: 17px;
+  --font-20: 20px;
+  --font-22: 22px;
+  --font-26: 26px;
+
+  --radius-7: 8px;
+  --radius-8: 10px;
+  --radius-10: 12px;
+  --radius-14: 16px;
+  --radius-20: 20px;
+  --radius-pill: 999px;
+
+  --control-sm: 28px;
+  --control-md: 36px;
+  --control-lg: 44px;
+
+  --width-reading: 760px;
+  --width-workspace: 1360px;
+
+  /* Icon rail (2026-11-27): the folded sidebar's column and its buttons. */
+  --rail-w: 56px;
+  --rail-button: 40px;
+
+  /* Shell grid (2026-11-27): the app-shell .panes columns. The grid rules that
+     consume these live in the "Shell grid" section of styles.css; a dragged
+     width (--sidebar-w / --list-w inline on .panes) beats every default. */
+  --nav-w-compact: 220px;   /* nav column fallback below 1200 px */
+  --nav-w: 252px;           /* docked sidebar default (>= 1200 px) */
+  --list-w-compact-min: 260px;  --list-w-compact-max: 340px;  /* list fallback below 1200 px */
+  --list-w-min: 296px;          --list-w-max: 360px;          /* list default, 1200-1499 px */
+  --list-w-wide-min: 300px;     --list-w-wide-max: 380px;     /* list default, >= 1500 px */
+  --list-w-rail-min: 296px;     --list-w-rail-max: 340px;     /* list default in rail mode */
+  --list-w-rail-narrow-min: 240px; --list-w-rail-narrow-max: 280px; /* rail list, 768-959 px */
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  font: 14px/1.5 Pretendard, "SF Pro Text", -apple-system, BlinkMacSystemFont, Inter, system-ui, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+}
+
+/* Light theme blocks (system preference and explicit selection): keep identical keys/values. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #ffffff;
+    --surface: #f6f6f7;
+    --surface-2: #ededef;
+    --surface-3: #e3e3e6;
+    --text: #1f1f23;
+    --text-strong: #0b0b0c;
+    --muted: #56565e;
+    --faint: #62626b;
+    --border: #dcdce0;
+    --border-soft: rgba(0, 0, 0, 0.08);
+    --accent: #18181b;
+    --accent-text: #ffffff;
+    --accent-hover: #000000;
+    --link: #1954c4;
+    --info: #185bc9;
+    --danger: #bd241d;
+    --ok: #0f6b37;
+    --warn: #8f5300;
+    --danger-text: #b81e1b;
+    --danger-fill: #bd241d;
+    --danger-fill-hover: #a51d17;
+    --on-danger: #ffffff;
+    --code-text: #27272a;
+    --scrollbar: #c9c9ce;
+    --control-hover: #d9d9dd;
+    --focus-border: #a1a1aa;
+    --focus-glow: rgba(0, 0, 0, 0.05);
+    --focus-ring: rgba(29, 106, 229, 0.55);
+    --selection: rgba(29, 106, 229, 0.18);
+    --backdrop: rgba(20, 20, 24, 0.32);
+    --shadow-color: rgba(0, 0, 0, 0.08);
+    --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.06);
+    --glass: rgba(255, 255, 255, 0.86);
+    --glass-raised: rgba(255, 255, 255, 0.94);
+    --login-glow: #f0f0f2;
+    color-scheme: light;
+  }
+}
+
+:root[data-theme="light"] {
+  --bg: #ffffff;
+  --surface: #f6f6f7;
+  --surface-2: #ededef;
+  --surface-3: #e3e3e6;
+  --text: #1f1f23;
+  --text-strong: #0b0b0c;
+  --muted: #56565e;
+  --faint: #62626b;
+  --border: #dcdce0;
+  --border-soft: rgba(0, 0, 0, 0.08);
+  --accent: #18181b;
+  --accent-text: #ffffff;
+  --accent-hover: #000000;
+  --link: #1954c4;
+  --info: #185bc9;
+  --danger: #bd241d;
+  --ok: #0f6b37;
+  --warn: #8f5300;
+  --danger-text: #b81e1b;
+  --danger-fill: #bd241d;
+  --danger-fill-hover: #a51d17;
+  --on-danger: #ffffff;
+  --code-text: #27272a;
+  --scrollbar: #c9c9ce;
+  --control-hover: #d9d9dd;
+  --focus-border: #a1a1aa;
+  --focus-glow: rgba(0, 0, 0, 0.05);
+  --focus-ring: rgba(29, 106, 229, 0.55);
+  --selection: rgba(29, 106, 229, 0.18);
+  --backdrop: rgba(20, 20, 24, 0.32);
+  --shadow-color: rgba(0, 0, 0, 0.08);
+  --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --glass: rgba(255, 255, 255, 0.86);
+  --glass-raised: rgba(255, 255, 255, 0.94);
+  --login-glow: #f0f0f2;
+  color-scheme: light;
+}
