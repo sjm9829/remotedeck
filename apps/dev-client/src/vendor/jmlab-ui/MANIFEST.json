@@ -1,12 +1,12 @@
 {
   "source": "jmlab-ui",
-  "commit": "54e7f1ef7846b72bcd896fed8c3fac058fd01955",
+  "commit": "9eb27185af7f9f6436b4715744452667a085e2e3",
   "dirty": false,
   "files": {
     "check-vendored.mjs": "059e751bfce6a12f1619957ba0dac0429857bf842e61aa055afa19f4cd40e8d7",
     "css/app-frame.css": "907be230a7eb3e0cdcc9b3a97267b98bca938cec7175d116430000d1182ced8e",
-    "css/primitives.css": "9a14941a8f7418720ec4e983f47e3282163aeaea25437a75c542c8d1e3857576",
-    "css/tokens.css": "2c032c9d911d7078728d20d04e6d26be4adab4a7f4a76e596d504a383c7b80cb",
+    "css/primitives.css": "66ce0fe2eba3540bd775fb6dced1c7b505deeab2bf2da63e6036500905b3b040",
+    "css/tokens.css": "ade84c5ca2f95a3361b27a8843d296f6ba19950688440575011504804a5da046",
     "react/ActionMenu.tsx": "380db3b0716e3fcac2196f7e042ce20b490eb89ecfe5edbb93c5c734ea5bc6c9",
     "react/breakpoints.ts": "78657bba76e5cebdb1faf94989ada1f6ad0b7edd0f900f98bf4c184a868f67c9",
     "react/ConfirmDialog.tsx": "a502525dfec5d02df884a5fc1fe63f215020a70eabe85f6bc5d40cccc2e41690",
@@ -16,6 +16,7 @@
     "react/Icon.tsx": "313c0375bbbc9ec8c41545bd9be979dc5994895049638cbcfddbbc4d8f91f0ae",
     "react/MasterDetail.tsx": "720866fdb513ee9ede197465ae02a84bd4ad096833af071f15d4750d336616d6",
     "react/SegmentedTabs.tsx": "427137d55d981ae4871b731e9b3827e46fc26e5ced6b89379c0d2f18f1f47e05",
+    "react/Sheet.tsx": "4277b346f5eec5c78fb1efdc4b8e1bb8ddae9ebc99b4e9277876dd89d91118b5",
     "react/splitSize.ts": "937c6a8c2eb72d165a5060b5dbb73aaa56898d93109f926c10a41172267e391c",
     "react/tabs.ts": "e34680f18224ccc56e9a443a77e872eb59c77d55c9d05f40699d050a399eaf85",
     "react/themeSync.ts": "01b704a68304d33f899096d7a47933a07a890561217696cec5316830784f4bd5",

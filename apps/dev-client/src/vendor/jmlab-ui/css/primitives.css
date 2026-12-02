@@ -218,7 +218,7 @@
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
-  z-index: 20;
+  z-index: var(--z-popover);
   min-width: 148px;
   padding: var(--space-1);
   border-radius: var(--radius-10);
@@ -249,6 +249,11 @@
   color: var(--danger-text);
 }
 
+@media (max-width: 767px) {
+  .action-menu-list { max-width: calc(100vw - 24px); }
+  .action-menu-item { min-height: var(--control-lg); font-size: var(--font-14); }
+}
+
 /* Header help popover (?) */
 .help-popover-wrap {
   position: relative;
@@ -266,7 +271,7 @@
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  z-index: 20;
+  z-index: var(--z-popover);
   width: min(320px, calc(100vw - 32px));
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-14);
@@ -283,6 +288,16 @@
 
 .help-popover-card p + p {
   margin-top: var(--space-2);
+}
+
+@media (max-width: 767px) {
+  .help-popover-card {
+    position: fixed;
+    top: calc(var(--phone-head-h) + var(--safe-top) + var(--space-1));
+    left: max(12px, var(--safe-left));
+    right: max(12px, var(--safe-right));
+    width: auto;
+  }
 }
 
 /* Standardized empty state */
@@ -438,6 +453,179 @@ a.button:hover { background: var(--surface-3); }
 .confirm-dialog .job-actions { justify-content: flex-end; margin-top: 12px; }
 .confirm-dialog { overflow-wrap: anywhere; }
 
+/* Shared sheet shell (2026-12-02 Phase 2): one <dialog> primitive for bottom
+   sheets, full screens and centered modals. Apps style only their inner
+   content; every value rides the tokens. */
+html:has(dialog.ui-sheet[open]) {
+  overflow: hidden;
+}
+
+.ui-sheet {
+  color: var(--text);
+  padding: 0;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+
+.ui-sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.ui-sheet::backdrop {
+  background: var(--backdrop);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.ui-sheet-grip {
+  flex: none;
+  width: 40px;
+  height: 4px;
+  margin: 10px auto 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.ui-sheet-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+}
+
+.ui-sheet-head h2 {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-15);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.ui-sheet-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+}
+
+.ui-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3) var(--space-4);
+}
+
+.ui-sheet-footer {
+  flex: none;
+  padding: var(--space-3) var(--space-4);
+  padding-bottom: max(var(--space-3), var(--safe-bottom));
+  border-top: 1px solid var(--border-soft);
+}
+
+/* Bottom sheet: docked to the bottom edge; a centered card on desktop. */
+.ui-sheet--bottom {
+  position: fixed;
+  inset: auto 0 0 0;
+  margin: 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 90dvh;
+  border-radius: var(--radius-20) var(--radius-20) 0 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+
+@media (min-width: 768px) {
+  .ui-sheet--bottom {
+    inset: 0;
+    margin: auto;
+    max-width: 560px;
+    height: fit-content;
+    border-radius: var(--radius-20);
+  }
+}
+
+/* Full sheet: the whole screen (e.g. the 더보기 phone page). */
+.ui-sheet--full {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  background: var(--bg);
+}
+
+.ui-sheet--full .ui-sheet-head {
+  padding: max(12px, var(--safe-top)) max(12px, var(--safe-right)) var(--space-2) max(12px, var(--safe-left));
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ui-sheet--full .ui-sheet-body {
+  padding: var(--space-1) max(12px, var(--safe-right)) calc(20px + var(--safe-bottom)) max(12px, var(--safe-left));
+}
+
+/* Center modal: a desktop card that folds into a bottom sheet on a phone. */
+.ui-sheet--center {
+  margin: auto;
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  border-radius: var(--radius-14);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+
+.ui-sheet--center .ui-sheet-grip { display: none; }
+
+@media (max-width: 767px) {
+  .ui-sheet--center {
+    position: fixed;
+    inset: auto 0 0 0;
+    margin: 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 90dvh;
+    border-radius: var(--radius-20) var(--radius-20) 0 0;
+  }
+
+  .ui-sheet--center .ui-sheet-grip { display: block; }
+}
+
+@keyframes ui-sheet-up {
+  from { translate: 0 100%; opacity: 0.4; }
+  to { translate: none; opacity: 1; }
+}
+
+@keyframes ui-sheet-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+dialog.ui-sheet--bottom[open],
+dialog.ui-sheet--center[open] {
+  animation: ui-sheet-up var(--motion-base) var(--ease);
+}
+
+dialog.ui-sheet--full[open] {
+  animation: ui-sheet-fade var(--motion-base) var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-sheet[open] {
+    animation: none;
+    transition: none;
+  }
+}
+
 .pane-header {
   display: flex;
   align-items: center;
@@ -466,11 +654,11 @@ a.button:hover { background: var(--surface-3); }
 .toast-host {
   position: fixed;
   left: 50%;
-  bottom: 72px;
+  bottom: var(--toast-bottom, 72px);
   transform: translateX(-50%);
   display: grid;
   gap: 6px;
-  z-index: 60;
+  z-index: var(--z-toast);
   pointer-events: none;
   max-width: min(420px, 92vw);
 }

@@ -77,6 +77,10 @@
   --rail-w: 56px;
   --rail-button: 40px;
 
+  /* Phone shell (2026-12-02): the overlaid topbar row's height; the first
+     pane header matches it so the two lines read as one. */
+  --phone-head-h: 56px;
+
   /* Shell grid (2026-11-27): the app-shell .panes columns. The grid rules that
      consume these live in the "Shell grid" section of styles.css; a dragged
      width (--sidebar-w / --list-w inline on .panes) beats every default. */
@@ -89,6 +93,31 @@
   --list-w-rail-narrow-min: 240px; --list-w-rail-narrow-max: 280px; /* rail list, 768-959 px */
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Layer scale (2026-12-02): one stacking order for the whole app.
+     base < sticky < resizer < drawer < header < chrome < popover < toast. */
+  --z-base: 1;
+  --z-sticky: 2;
+  --z-resizer: 3;
+  --z-drawer: 4;
+  --z-header: 5;
+  --z-chrome: 6;
+  --z-popover: 20;
+  --z-toast: 60;
+
+  /* Safe-area insets (2026-12-02): notch/home-bar gutters, resolved once here. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  /* Touch input font (2026-12-02): 16px keeps iOS Safari from zooming a focused field. */
+  --font-input-touch: 16px;
+
+  /* Motion durations (2026-12-02): fast for hover/press, base for drawers and sheets. */
+  --motion-fast: 150ms;
+  --motion-base: 220ms;
+
   font: 14px/1.5 Pretendard, "SF Pro Text", -apple-system, BlinkMacSystemFont, Inter, system-ui, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
 }
 
