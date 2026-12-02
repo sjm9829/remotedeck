@@ -628,3 +628,54 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 0; 
 .rd-context-menu button:hover { background: #91c9f7; color: #000; }
 .rd-context-menu button.danger { color: #c42b1c; }
 .rd-context-menu button.danger:hover { background: #fde7e9; color: #a4262c; }
+
+/* ---- SVG symbol alignment (icons swapped in for text glyphs) ---- */
+.rd-search > span, .rd-session-tab .close, .rd-host-new-tab, .rd-host-edit, .rd-host-warn, .rd-folder-chevron { display: inline-grid; place-items: center; }
+.rd-hosts-head-actions button { display: inline-flex; align-items: center; gap: 5px; }
+.rd-host-card .rd-chip { flex: 0 0 auto; }
+
+/* ---- Quick Connect palette (Ctrl+K / ⌘K) ---- */
+.rd-quick { z-index: 70; }
+.rd-quick-box { width: min(560px, 100%); max-height: min(72dvh, 620px); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--rd-border-strong); border-radius: 14px; background: var(--rd-panel); box-shadow: 0 24px 80px var(--rd-shadow); }
+.rd-quick-input-row { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--rd-border); }
+.rd-quick-search-icon { display: inline-grid; place-items: center; flex: 0 0 auto; color: var(--rd-muted); }
+.rd-quick-input-row input { flex: 1 1 auto; min-width: 0; min-height: 30px; border: 0; padding: 0; background: transparent; font-size: 14px; }
+.rd-quick-input-row input:focus-visible { outline: 0; box-shadow: none; }
+.rd-quick-list { flex: 1 1 auto; min-height: 0; overflow: auto; list-style: none; margin: 0; padding: 4px; }
+.rd-quick-row { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 4px 9px; border-radius: 8px; cursor: pointer; }
+.rd-quick-row:hover, .rd-quick-row[data-active="true"] { background: var(--rd-selected); }
+.rd-quick-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-fg-strong); font-weight: 600; }
+.rd-quick-addr { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-muted); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.rd-quick-row .rd-chip { flex: 0 0 auto; }
+.rd-quick-empty { display: grid; justify-items: center; gap: 10px; padding: 26px 12px; color: var(--rd-muted); font-size: 12px; text-align: center; }
+.rd-quick-hint { flex: 0 0 auto; padding: 8px 12px; border-top: 1px solid var(--rd-border); color: var(--rd-faint); font-size: 11px; }
+.rd-quick-kbd { padding: 1px 6px; border: 1px solid var(--rd-border-strong); border-radius: 5px; background: var(--rd-panel-2); color: var(--rd-fg-2); font-family: inherit; font-size: 10px; line-height: 1.6; }
+.rd-quick-btn { margin-left: auto; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-color: transparent; background: transparent; color: var(--rd-fg-2); font-size: 12px; white-space: nowrap; }
+.rd-quick-btn:hover { background: var(--rd-hover); color: var(--rd-fg-strong); }
+
+/* Phones: the palette hugs the top of the screen, the input stays above the
+   iOS zoom threshold and rows keep a comfortable touch height. */
+@container remote-deck (max-width: 599px) {
+  .rd-quick { align-items: start; padding: 8px; }
+  .rd-quick-box { width: 100%; max-height: calc(100dvh - 16px); }
+  .rd-quick-input-row input { font-size: 16px; }
+  .rd-quick-row { min-height: 44px; }
+  .rd-quick-btn .rd-quick-btn-label, .rd-quick-btn .rd-quick-kbd { display: none; }
+}
+
+/* ---- Terminal connection overlay: translucent scrim + centered card over the
+   terminal. The scrim lets clicks through (terminal selection stays possible),
+   only the card is interactive; the terminal DOM itself is untouched. ---- */
+.rd-terminal-stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
+.rd-term-overlay { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--rd-scrim); pointer-events: none; }
+/* While connecting, keep the old scrollback readable through a lighter scrim. */
+.rd-term-overlay[data-tone="progress"] { background: color-mix(in srgb, var(--rd-scrim) 45%, transparent); }
+.rd-term-overlay-card { pointer-events: auto; display: grid; justify-items: center; gap: 6px; max-width: min(340px, 92%); padding: 16px 22px; border: 1px solid var(--rd-border-strong); border-radius: 12px; background: var(--rd-panel); color: var(--rd-fg-strong); text-align: center; box-shadow: 0 18px 60px var(--rd-shadow); }
+.rd-term-overlay[data-tone="warn"] .rd-term-overlay-card { border-color: var(--rd-warn-border); }
+.rd-term-overlay[data-tone="error"] .rd-term-overlay-card { border-color: var(--rd-danger-border); }
+.rd-term-overlay-card strong { font-size: 14px; font-weight: 600; }
+.rd-term-overlay-detail { color: var(--rd-muted); font-size: 11px; overflow-wrap: anywhere; }
+.rd-term-overlay-spinner { width: 18px; height: 18px; border: 2px solid var(--rd-border-strong); border-top-color: var(--rd-accent-strong); border-radius: 50%; animation: rd-spin .8s linear infinite; }
+@keyframes rd-spin { to { transform: rotate(1turn); } }
+/* Touch devices have no hardware shortcuts: hide the keyboard hints. */
+@media (pointer: coarse) { .rd-quick-hint, .rd-quick-kbd { display: none; } }

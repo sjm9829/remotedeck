@@ -2,8 +2,10 @@
 import type { ReactNode } from 'react';
 
 function Svg({ children, size = 16, className }: { children: ReactNode; size?: number; className?: string }) {
-  return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{children}</svg>;
+  return <svg className={className} width={size ?? 16} height={size ?? 16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{children}</svg>;
 }
+
+type IconSize = { size?: number };
 
 export const IconRefresh = () => <Svg><path d="M20 6v5h-5" /><path d="M19 11a8 8 0 1 0 1.2 5" /></Svg>;
 export const IconFolderPlus = () => <Svg><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M12 11v5M9.5 13.5h5" /></Svg>;
@@ -13,6 +15,15 @@ export const IconColumns = () => <Svg><rect x="3" y="4" width="18" height="16" r
 export const IconDockRight = () => <Svg><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M14 4v16" /></Svg>;
 export const IconDockBottom = () => <Svg><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 14h18" /></Svg>;
 export const IconChevronDown = () => <Svg><path d="m6 9 6 6 6-6" /></Svg>;
+export const IconSearch = ({ size }: IconSize) => <Svg size={size}><circle cx="11" cy="11" r="7" /><path d="m20.5 20.5-4.6-4.6" /></Svg>;
+export const IconPlus = ({ size }: IconSize) => <Svg size={size}><path d="M12 5v14" /><path d="M5 12h14" /></Svg>;
+export const IconEdit = ({ size }: IconSize) => <Svg size={size}><path d="m4.5 19.5 1-4L16.6 4.4a2.1 2.1 0 0 1 3 3L8.5 18.5l-4 1z" /><path d="m14.5 6.5 3 3" /></Svg>;
+export const IconMenu = ({ size }: IconSize) => <Svg size={size}><path d="M4 7h16" /><path d="M4 12h16" /><path d="M4 17h16" /></Svg>;
+export const IconClose = ({ size }: IconSize) => <Svg size={size}><path d="m6 6 12 12" /><path d="M18 6 6 18" /></Svg>;
+export const IconChevronRight = ({ size }: IconSize) => <Svg size={size}><path d="m9 6 6 6-6 6" /></Svg>;
+export const IconWarning = ({ size }: IconSize) => <Svg size={size}><path d="M10.3 4 2.6 17.6a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0z" /><path d="M12 9.5V14" /><path d="M12 17.3h.01" /></Svg>;
+export const IconTerminal = ({ size }: IconSize) => <Svg size={size}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="m7 9 3.5 3L7 15" /><path d="M13 15h4" /></Svg>;
+export const IconBolt = ({ size }: IconSize) => <Svg size={size}><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" /></Svg>;
 export const IconMore = () => <Svg><circle cx="5" cy="12" r="1.3" fill="currentColor" /><circle cx="12" cy="12" r="1.3" fill="currentColor" /><circle cx="19" cy="12" r="1.3" fill="currentColor" /></Svg>;
 export const IconFolder = ({ size = 18 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h4.2l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#d9a441" /></svg>;
 export const IconFile = ({ size = 18 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="#3a4a60" /><path d="M14 3v5h5" fill="#52667f" /></svg>;
