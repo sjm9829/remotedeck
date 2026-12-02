@@ -495,11 +495,13 @@ button:hover { border-color: transparent; background: var(--rd-panel-3); }
   .rd-mobile-keys { display: block; flex: 0 0 auto; padding: 3px 4px; border-bottom: 1px solid var(--rd-border); background: var(--rd-input); }
   .rd-mobile-keys-row { display: flex; gap: 4px; }
   .rd-mobile-keys-row + .rd-mobile-keys-row { margin-top: 3px; }
-  .rd-mkey { flex: 1 1 0; min-width: 0; min-height: 30px; padding: 0 2px; border: 1px solid transparent; border-radius: 6px; background: var(--rd-key); color: var(--rd-fg); font-size: 12px; line-height: 1; box-shadow: 0 1px 0 var(--rd-border); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .rd-mkey { flex: 1 1 0; min-width: 0; min-height: 36px; padding: 0 2px; border: 1px solid transparent; border-radius: 6px; background: var(--rd-key); color: var(--rd-fg); font-size: 12px; line-height: 1; box-shadow: 0 1px 0 var(--rd-border); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
   .rd-mkey:active { background: var(--rd-key-active); }
-  .rd-mkey--mod { flex: 0 0 auto; padding-inline: 10px; font-weight: 600; }
+  .rd-mkey--mod { flex: 1.2 1 0; font-weight: 600; }
   .rd-mkey--paste { flex: 1.3 1 0; }
   .rd-mkey--mod.is-active { border-color: transparent; background: var(--rd-primary); color: var(--rd-primary-fg); box-shadow: none; }
+  .rd-mkey--mod.is-locked { background: var(--rd-primary); color: var(--rd-primary-fg); box-shadow: inset 0 -3px var(--rd-accent); }
+  .rd-mkey--arrow { font-size: 15px; }
   /* Touch devices (phones): two-line rows, no columns; the pane is full width there,
      so horizontal scrolling is reserved for resized desktop panes. */
   .rd-file-head { display: flex; align-items: center; gap: 2px; }

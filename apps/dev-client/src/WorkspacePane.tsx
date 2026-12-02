@@ -22,7 +22,8 @@ import { terminalStatusSegments } from './terminal-status.js';
 import { metricsSegments } from './metrics-format.js';
 import { DEFAULT_SFTP_HEIGHT, MAX_SFTP_HEIGHT, MIN_SFTP_HEIGHT, clampSftpHeight, resizeSftpWithKey } from './split-layout.js';
 import { describeError } from './error-text.js';
-import { MOBILE_KEY_ROWS, NO_MODIFIERS, buttonPress, resolveKeyboardKey, toggleModifier, type ModifierState, type MobileKey } from './mobile-keys.js';
+import { MOBILE_KEY_ROWS, REPEAT_DELAY_MS, REPEAT_INTERVAL_MS, EMPTY_MODIFIER_BAR, afterModifierUse, buttonPress, resolveKeyboardKey, tapModifier, type ModifierBar, type MobileKey } from './mobile-keys.js';
+import { createKeyRepeat, type KeyRepeatController } from './key-repeat.js';
 import { joinSftpPath, normalizeSftpPath, parentSftpPath } from './sftp-path.js';
 import { formatMtime, formatSize, listingSummary, sortEntries, summarizeSelection, type SortKey, type SortDir } from './sftp-list.js';
 import { DEFAULT_SFTP_WIDTH, MIN_SFTP_WIDTH, canDockRight, clampSftpWidth, effectiveDock, initialDock, resizeSftpWidthWithKey } from './dock-layout.js';
@@ -43,6 +44,9 @@ import { loadPaneState, savePaneState, type PersistedPane } from './pane-persist
 import { attachHangulComposer, isIosDevice } from './ios-hangul-input.js';
 import { PASTE_IMAGE_DIR, PASTE_IMAGE_MAX_BYTES, bufferText, copyText, imageFilesFrom, isPasteShortcut, parseOsc52, pasteCarriesImage, pasteImageName, readClipboard } from './terminal-clipboard.js';
 import { Dialog } from './Dialog.js';
+
+// Row-2 ids rendered with the larger arrow glyph size (see .rd-mkey--arrow).
+const MOBILE_ARROW_IDS = new Set(['up', 'down', 'left', 'right']);
 
 type FileEntry = { name: string; type: string; size?: number };
 type SftpTrust = { id: string; fingerprint: string };
@@ -153,9 +157,17 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const [collapsedPanes, setCollapsedPanes] = useState(() => ({ ssh: savedPane.sshCollapsed ?? false, sftp: savedPane.sftpCollapsed ?? false }));
   const { ssh: sshCollapsed, sftp: sftpCollapsed } = collapsedPanes;
   const [mobileView, setMobileView] = useState<'terminal' | 'files'>(savedPane.mobileView ?? 'terminal');
-  const modifierRef = useRef<ModifierState>(NO_MODIFIERS);
-  const [modsActive, setModsActive] = useState<ModifierState>(NO_MODIFIERS);
-  const applyModifiers = useCallback((next: ModifierState) => { modifierRef.current = next; setModsActive(next); }, []);
+  const modifierRef = useRef<ModifierBar>(EMPTY_MODIFIER_BAR);
+  const [modBar, setModBar] = useState<ModifierBar>(EMPTY_MODIFIER_BAR);
+  const applyModifierBar = useCallback((next: ModifierBar) => { modifierRef.current = next; setModBar(next); }, []);
+  const keyRepeatRef = useRef<KeyRepeatController | null>(null);
+  const stopKeyRepeat = useCallback(() => { keyRepeatRef.current?.stop(); }, []);
+  // Holding an arrow/paging key repeats only while the tab is visible.
+  useEffect(() => {
+    const onVisibility = () => { if (document.hidden) stopKeyRepeat(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { document.removeEventListener('visibilitychange', onVisibility); stopKeyRepeat(); };
+  }, [stopKeyRepeat]);
   const [sftpHeight, setSftpHeight] = useState(savedPane.sftpHeight ?? DEFAULT_SFTP_HEIGHT);
   const dragRef = useRef<{ pointerId: number; startY: number; startHeight: number } | null>(null);
   // File pane placement: docked right of the terminal in wide windows, otherwise below it.
@@ -291,7 +303,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     try { const webgl = new WebglAddon(); webgl.onContextLoss(() => { try { webgl.dispose(); } catch { /* already disposed */ } }); terminal.loadAddon(webgl); } catch { /* keep the DOM renderer */ }
     const cleanups: Array<() => void> = [];
     // iOS/iPadOS Korean keyboards do not use composition events; see ios-hangul-input.ts.
-    if (isIosDevice() && terminal.element && terminal.textarea) cleanups.push(attachHangulComposer(terminal.element, terminal.textarea, { send: (data) => terminal.input(data, true), modifiersArmed: () => modifierRef.current.ctrl || modifierRef.current.alt }));
+    if (isIosDevice() && terminal.element && terminal.textarea) cleanups.push(attachHangulComposer(terminal.element, terminal.textarea, { send: (data) => terminal.input(data, true), modifiersArmed: () => modifierRef.current.armed.ctrl || modifierRef.current.armed.alt }));
     {
       // An image pasted or dropped on the terminal is uploaded and its remote path typed in.
       const mount = termEl.current;
@@ -339,18 +351,18 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
         if (copyTerminalRef.current()) terminal.clearSelection();
         return false;
       }
-      const mods = modifierRef.current;
+      const mods = modifierRef.current.armed;
       if (event.type !== 'keydown' || (!mods.ctrl && !mods.alt)) return true;
-      if (event.ctrlKey || event.altKey || event.metaKey) { modifierRef.current = NO_MODIFIERS; setModsActive(NO_MODIFIERS); return true; }
+      if (event.ctrlKey || event.altKey || event.metaKey) { applyModifierBar(EMPTY_MODIFIER_BAR); return true; }
       const res = resolveKeyboardKey(event.key, mods);
-      modifierRef.current = NO_MODIFIERS; setModsActive(NO_MODIFIERS);
+      applyModifierBar(afterModifierUse(modifierRef.current));
       const socket = wsRef.current;
       if (res.data !== null && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'input', data: { data: res.data } }));
       return res.data !== null;
     });
     const controller = createResizeController({ fit, getSize: () => ({ rows: terminal.rows, cols: terminal.cols }), send: (size) => { const socket = wsRef.current; if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', data: size })); }, target: termEl.current });
     controller.start(); termRef.current = terminal; ctrlRef.current = controller; searchAddonRef.current = search;
-    return () => { for (const cleanup of cleanups) cleanup(); copyTerminalRef.current = () => false; controller.dispose(); closeSocketRef(wsRef); terminal.dispose(); termRef.current = null; ctrlRef.current = null; searchAddonRef.current = null; modifierRef.current = NO_MODIFIERS; };
+    return () => { for (const cleanup of cleanups) cleanup(); copyTerminalRef.current = () => false; controller.dispose(); closeSocketRef(wsRef); terminal.dispose(); termRef.current = null; ctrlRef.current = null; searchAddonRef.current = null; modifierRef.current = EMPTY_MODIFIER_BAR; };
   }, [terminalKey]);
   useEffect(() => { if (active) requestAnimationFrame(() => ctrlRef.current?.fitNow()); }, [active, sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dockMode]);
   useEffect(() => { const terminal = termRef.current; if (!terminal || terminal.options.fontSize === fontSize) return; terminal.options.fontSize = fontSize; requestAnimationFrame(() => ctrlRef.current?.fitNow()); }, [fontSize]);
@@ -360,11 +372,22 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   // keystrokes (handled by the terminal's custom key handler above).
   const pressMobileKey = useCallback((key: MobileKey) => {
     termRef.current?.focus();
-    const res = buttonPress(key, modifierRef.current);
-    if (res.consumed) applyModifiers(NO_MODIFIERS);
+    const res = buttonPress(key, modifierRef.current.armed);
+    if (res.consumed) applyModifierBar(afterModifierUse(modifierRef.current));
     const socket = wsRef.current;
-    if (res.data && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'input', data: { data: res.data } }));
-  }, [applyModifiers]);
+    if (res.data && socket?.readyState === WebSocket.OPEN) {
+      if (!key.repeat) { socket.send(JSON.stringify({ type: 'input', data: { data: res.data } })); return; }
+      // Hold-to-repeat: the controller sends the first press itself (start() sends
+      // once immediately), then resends the exact same bytes while held; the
+      // modifier was spent by that first press, so repeats never re-apply it.
+      if (!keyRepeatRef.current) keyRepeatRef.current = createKeyRepeat(REPEAT_DELAY_MS, REPEAT_INTERVAL_MS);
+      const data = res.data;
+      keyRepeatRef.current.start(() => {
+        const repeatSocket = wsRef.current;
+        if (repeatSocket?.readyState === WebSocket.OPEN) repeatSocket.send(JSON.stringify({ type: 'input', data: { data } }));
+      });
+    }
+  }, [applyModifierBar]);
   // Upload pasted images to the remote host and type their paths into the terminal.
   // Reuses the tab's SFTP session when the file pane is connected; otherwise opens a
   // short-lived one just for the upload.
@@ -421,10 +444,10 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     void copyText(picked).then((ok) => { notifyRef.current(ok ? (picked === whole ? '전체를 복사했습니다' : '선택한 부분을 복사했습니다') : '복사하지 못했습니다. 직접 선택해 복사해 주세요'); if (ok) closeTextView(); });
   }, [closeTextView, textView]);
   useEffect(() => { const area = textViewRef.current; if (textView !== null && area) area.scrollTop = area.scrollHeight; }, [textView]);
-  const toggleMobileModifier = useCallback((name: 'ctrl' | 'alt') => {
-    applyModifiers(toggleModifier(modifierRef.current, name));
+  const tapMobileModifier = useCallback((name: 'ctrl' | 'alt') => {
+    applyModifierBar(tapModifier(modifierRef.current, name, performance.now()));
     termRef.current?.focus();
-  }, [applyModifiers]);
+  }, [applyModifierBar]);
 
   const clearRetry = useCallback(() => { if (retryTimerRef.current !== null) { window.clearTimeout(retryTimerRef.current); retryTimerRef.current = null; } }, []);
   // The server session is gone for good (shell exited, session closed, restart could not recover it).
@@ -783,14 +806,14 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     <div className="rd-mobile-segments" role="tablist" aria-label={`${host.name} 작업 보기`} onKeyDown={segmentKeyDown}><button id={`${tab.id}-terminal-tab`} role="tab" aria-selected={mobileView === 'terminal'} aria-controls={terminalPanelId} tabIndex={mobileView === 'terminal' ? 0 : -1} onClick={() => { setCollapsedPanes(EXPANDED_PANES); setMobileView('terminal'); }}>Terminal</button><button id={`${tab.id}-files-tab`} role="tab" aria-selected={mobileView === 'files'} aria-controls={filesPanelId} tabIndex={mobileView === 'files' ? 0 : -1} onClick={() => { setCollapsedPanes(EXPANDED_PANES); setMobileView('files'); }}>Files</button></div>
     <div className="rd-mobile-keys" role="toolbar" aria-label={`${host.name} 특수 키`} data-active={mobileView}>
       <div className="rd-mobile-keys-row">
-        <button type="button" aria-pressed={modsActive.ctrl} className={`rd-mkey rd-mkey--mod${modsActive.ctrl ? ' is-active' : ''}`} title="Ctrl (다음 키에 적용)" onPointerDown={(event) => { event.preventDefault(); toggleMobileModifier('ctrl'); }}>Ctrl</button>
-        <button type="button" aria-pressed={modsActive.alt} className={`rd-mkey rd-mkey--mod${modsActive.alt ? ' is-active' : ''}`} title="Alt (다음 키에 적용)" onPointerDown={(event) => { event.preventDefault(); toggleMobileModifier('alt'); }}>Alt</button>
+        <button type="button" aria-pressed={modBar.armed.ctrl} className={`rd-mkey rd-mkey--mod${modBar.armed.ctrl ? ' is-active' : ''}${modBar.locked.ctrl ? ' is-locked' : ''}`} title={modBar.locked.ctrl ? 'Ctrl 고정됨 (누르면 해제)' : 'Ctrl (다음 키에 적용 · 두 번 누르면 고정)'} onPointerDown={(event) => { event.preventDefault(); tapMobileModifier('ctrl'); }}>Ctrl</button>
+        <button type="button" aria-pressed={modBar.armed.alt} className={`rd-mkey rd-mkey--mod${modBar.armed.alt ? ' is-active' : ''}${modBar.locked.alt ? ' is-locked' : ''}`} title={modBar.locked.alt ? 'Alt 고정됨 (누르면 해제)' : 'Alt (다음 키에 적용 · 두 번 누르면 고정)'} onPointerDown={(event) => { event.preventDefault(); tapMobileModifier('alt'); }}>Alt</button>
         {MOBILE_KEY_ROWS[0].map((key) => <button key={key.id} type="button" title={key.title} aria-label={key.title} className="rd-mkey" onPointerDown={(event) => { event.preventDefault(); pressMobileKey(key); }}>{key.label}</button>)}
         <button type="button" title="터미널 내용 복사" aria-label="터미널 내용 복사" className="rd-mkey rd-mkey--paste" onPointerDown={(event) => event.preventDefault()} onClick={copyFromTerminal}>복사</button>
         <button type="button" title="클립보드 붙여넣기 (이미지 포함)" aria-label="클립보드 붙여넣기" className="rd-mkey rd-mkey--paste" onPointerDown={(event) => event.preventDefault()} onClick={() => void pasteClipboard()}>붙임</button>
       </div>
       <div className="rd-mobile-keys-row">
-        {MOBILE_KEY_ROWS[1].map((key) => <button key={key.id} type="button" title={key.title} aria-label={key.title} className="rd-mkey" onPointerDown={(event) => { event.preventDefault(); pressMobileKey(key); }}>{key.label}</button>)}
+        {MOBILE_KEY_ROWS[1].map((key) => <button key={key.id} type="button" title={key.title} aria-label={key.title} className={`rd-mkey${MOBILE_ARROW_IDS.has(key.id) ? ' rd-mkey--arrow' : ''}`} onPointerDown={(event) => { event.preventDefault(); pressMobileKey(key); }} onPointerUp={stopKeyRepeat} onPointerCancel={stopKeyRepeat} onPointerLeave={stopKeyRepeat}>{key.label}</button>)}
       </div>
     </div>
     <div className="rd-split" data-mobile-view={mobileView} data-ssh-collapsed={sshCollapsed} data-sftp-collapsed={sftpCollapsed} data-dock={dockMode}>

@@ -12,6 +12,8 @@ export interface MobileKey {
   title: string;
   /** Exact bytes written to the terminal as if the user typed them. */
   data: string;
+  /** True when holding the button should resend the same bytes. */
+  repeat?: boolean;
 }
 
 export interface ModifierState {
@@ -24,6 +26,61 @@ export const NO_MODIFIERS: ModifierState = { ctrl: false, alt: false };
 /** Flip one modifier and keep the other, mirroring a sticky toggle button. */
 export function toggleModifier(state: ModifierState, name: 'ctrl' | 'alt'): ModifierState {
   return name === 'ctrl' ? { ...state, ctrl: !state.ctrl } : { ...state, alt: !state.alt };
+}
+
+/** Hold-to-repeat timing for repeat keys: first resend after 400ms, then every 60ms. */
+export const REPEAT_DELAY_MS = 400;
+export const REPEAT_INTERVAL_MS = 60;
+/** A second tap within this window locks an already-armed modifier. */
+export const MODIFIER_DOUBLE_TAP_MS = 350;
+
+/**
+ * Full modifier bar state: which modifiers are armed (prefix the next key),
+ * which are locked (keep prefixing until tapped again), and the last tap used
+ * to detect a locking double tap.
+ */
+export interface ModifierBar {
+  armed: ModifierState;
+  locked: ModifierState;
+  lastTap: { name: 'ctrl' | 'alt'; at: number } | null;
+}
+
+export const EMPTY_MODIFIER_BAR: ModifierBar = { armed: NO_MODIFIERS, locked: NO_MODIFIERS, lastTap: null };
+
+function namedValue(state: ModifierState, name: 'ctrl' | 'alt'): boolean {
+  return name === 'ctrl' ? state.ctrl : state.alt;
+}
+
+function withNamed(state: ModifierState, name: 'ctrl' | 'alt', value: boolean): ModifierState {
+  return name === 'ctrl' ? { ...state, ctrl: value } : { ...state, alt: value };
+}
+
+/**
+ * One tap on a bar modifier button:
+ * - locked → fully off (armed and locked both clear)
+ * - armed and the previous tap was the same modifier within MODIFIER_DOUBLE_TAP_MS → locked
+ * - armed otherwise → off
+ * - off → armed (single use)
+ * The other modifier is left untouched.
+ */
+export function tapModifier(bar: ModifierBar, name: 'ctrl' | 'alt', now: number): ModifierBar {
+  if (namedValue(bar.locked, name)) {
+    return { armed: withNamed(bar.armed, name, false), locked: withNamed(bar.locked, name, false), lastTap: null };
+  }
+  if (namedValue(bar.armed, name)) {
+    const doubleTap = bar.lastTap !== null && bar.lastTap.name === name && now - bar.lastTap.at <= MODIFIER_DOUBLE_TAP_MS;
+    if (doubleTap) return { ...bar, locked: withNamed(bar.locked, name, true) };
+    return { armed: withNamed(bar.armed, name, false), locked: bar.locked, lastTap: null };
+  }
+  return { armed: withNamed(bar.armed, name, true), locked: bar.locked, lastTap: { name, at: now } };
+}
+
+/**
+ * Called after the armed modifiers were spent by one keypress: locked
+ * modifiers survive (they stay armed), single-use ones clear.
+ */
+export function afterModifierUse(bar: ModifierBar): ModifierBar {
+  return { armed: { ...bar.locked }, locked: bar.locked, lastTap: null };
 }
 
 const ESC = '\x1b';
@@ -39,12 +96,12 @@ export const MOBILE_KEY_ROWS: MobileKey[][] = [
     { id: 'tab', label: 'Tab', title: 'Tab (자동완성)', data: '\t' },
   ],
   [
-    { id: 'up', label: '\u2191', title: '위쪽', data: ESC + '[A' },
-    { id: 'down', label: '\u2193', title: '아래쪽', data: ESC + '[B' },
-    { id: 'right', label: '\u27a1', title: '오른쪽', data: ESC + '[C' },
-    { id: 'left', label: '\u2b05', title: '왼쪽', data: ESC + '[D' },
-    { id: 'pgup', label: 'PgUp', title: '페이지 위', data: ESC + '[5~' },
-    { id: 'pgdn', label: 'PgDn', title: '페이지 아래', data: ESC + '[6~' },
+    { id: 'left', label: '\u2190', title: '왼쪽', data: ESC + '[D', repeat: true },
+    { id: 'up', label: '\u2191', title: '위쪽', data: ESC + '[A', repeat: true },
+    { id: 'down', label: '\u2193', title: '아래쪽', data: ESC + '[B', repeat: true },
+    { id: 'right', label: '\u2192', title: '오른쪽', data: ESC + '[C', repeat: true },
+    { id: 'pgup', label: 'PgUp', title: '페이지 위', data: ESC + '[5~', repeat: true },
+    { id: 'pgdn', label: 'PgDn', title: '페이지 아래', data: ESC + '[6~', repeat: true },
     { id: 'home', label: 'Home', title: 'Home', data: ESC + '[H' },
     { id: 'end', label: 'End', title: 'End', data: ESC + '[F' },
   ],
