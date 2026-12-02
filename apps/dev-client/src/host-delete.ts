@@ -1,5 +1,7 @@
 // Host-deletion confirmation copy (DOM-free, unit-tested).
 
+import { describeError } from './error-text.js';
+
 /** Warning line for the delete confirmation. It names the side effects so the
  *  destructive step is explicit: live sessions are closed and stored session
  *  history is removed, while the credential record is kept. */
@@ -10,9 +12,8 @@ export function hostDeleteNote(tabCount: number): string {
   return `${sessions} 저장된 접속·세션 기록도 함께 삭제됩니다. 자격 증명은 삭제되지 않습니다.`;
 }
 
-/** Short failure line for the host form. The raw SDK message stays appended so
- *  the operator can see the HTTP status the server returned. */
+/** Short failure line for the host form. describeError keeps the HTTP status
+ *  (e.g. "(409)") visible so the operator can still see what the server said. */
 export function hostDeleteFailure(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  return `호스트를 삭제하지 못했습니다 · ${message}`;
+  return `호스트를 삭제하지 못했습니다 · ${describeError(error)}`;
 }

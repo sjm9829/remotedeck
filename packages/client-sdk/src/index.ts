@@ -93,9 +93,31 @@ export function buildWsUrl(
 
 // ── Internal helpers ────────────────────────────────────────────────────────
 
+/**
+ * Structured API error thrown for non-2xx REST responses.
+ *
+ * `message` keeps the exact legacy format `${status} ${JSON.stringify(body)}`
+ * because existing code (e.g. dev-client reconnect-policy) classifies errors by
+ * testing whether the message starts with an HTTP status number.
+ */
+export class RemoteDeckApiError extends Error {
+  status: number;
+  code: string | null;
+  serverMessage: string | null;
+  name = 'RemoteDeckApiError';
+
+  constructor(status: number, body: unknown) {
+    super(`${status} ${JSON.stringify(body)}`);
+    this.status = status;
+    const err = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+    this.code = typeof err?.code === 'string' ? err.code : null;
+    this.serverMessage = typeof err?.message === 'string' ? err.message : null;
+  }
+}
+
 async function j(res: Response): Promise<any> {
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`${res.status} ${JSON.stringify(body)}`);
+  if (!res.ok) throw new RemoteDeckApiError(res.status, body);
   return body;
 }
 
@@ -336,7 +358,7 @@ export class RemoteDeckClient {
         if (xhr.status >= 200 && xhr.status < 300) { onProgress(100); resolve(); return; }
         let body: unknown = {};
         try { body = JSON.parse(xhr.responseText); } catch { /* non-JSON error body */ }
-        reject(new Error(`${xhr.status} ${JSON.stringify(body)}`));
+        reject(new RemoteDeckApiError(xhr.status, body));
       };
       xhr.onerror = () => reject(new Error('upload network error'));
       xhr.onabort = () => reject(new Error('upload aborted'));
@@ -350,7 +372,7 @@ export class RemoteDeckClient {
 
   async sftpDownload(id: string, path: string): Promise<Blob> {
     const res = await fetch(this.sftpDownloadUrl(id, path), { headers: this.headers(), ...this.fetchOpts() });
-    if (!res.ok) { const body = await res.json().catch(() => ({})); throw new Error(`${res.status} ${JSON.stringify(body)}`); }
+    if (!res.ok) { const body = await res.json().catch(() => ({})); throw new RemoteDeckApiError(res.status, body); }
     return res.blob();
   }
 }

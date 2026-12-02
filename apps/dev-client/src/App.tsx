@@ -25,6 +25,7 @@ import { metricsSegments } from './metrics-format.js';
 import { SearchAddon } from '@xterm/addon-search';
 import { DEFAULT_SFTP_HEIGHT, MAX_SFTP_HEIGHT, MIN_SFTP_HEIGHT, clampSftpHeight, resizeSftpWithKey } from './split-layout.js';
 import { buildCredentialRequest, emptyCredentialDraft, type NewCredentialDraft } from './credential-draft.js';
+import { describeError } from './error-text.js';
 import { persistHost } from './host-save.js';
 import { hostDeleteFailure, hostDeleteNote } from './host-delete.js';
 import { layoutForWidth, type RemoteDeckLayout } from './responsive-layout.js';
@@ -394,7 +395,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     const { side, dir } = uploadTarget.current;
     setSftpBusy(true); setSftpError(''); setSftpStatus(`업로드 중 · ${file.name}`); setUploadProgress({ name: file.name, percent: 0 });
     try { await client.sftpUpload(id, joinSftpPath(dir, file.name), file, overwrite, (percent) => setUploadProgress({ name: file.name, percent })); await loadSide(side, id, dir); notifyRef.current(`업로드 완료 · ${file.name}`); }
-    catch (error) { setSftpError((error as Error).message); } finally { setSftpBusy(false); setUploadProgress(null); }
+    catch (error) { setSftpError(describeError(error)); } finally { setSftpBusy(false); setUploadProgress(null); }
   }), [client, loadSide]);
   const batchUpload = useMemo(() => createBatchUploadFlow<File>(
     (file) => file.name,
@@ -403,7 +404,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       const { side, dir } = uploadTarget.current;
       setSftpBusy(true); setSftpError(''); setSftpStatus(`업로드 중 · ${file.name}`); setUploadProgress({ name: file.name, percent: 0 });
       try { await client.sftpUpload(id, joinSftpPath(dir, file.name), file, overwrite, (percent) => setUploadProgress({ name: file.name, percent })); await loadSide(side, id, dir); notifyRef.current(`업로드 완료 · ${file.name}`); }
-      catch (error) { setSftpError((error as Error).message); } finally { setSftpBusy(false); setUploadProgress(null); }
+      catch (error) { setSftpError(describeError(error)); } finally { setSftpBusy(false); setUploadProgress(null); }
     },
   ), [client, loadSide]);
 
@@ -527,7 +528,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       termRef.current?.focus();
       notifyRef.current(`이미지 업로드 완료 · ${paths[0]}${paths.length > 1 ? ` 외 ${paths.length - 1}개` : ''}`);
     } catch (error) {
-      notifyRef.current(`이미지를 올리지 못했습니다 · ${(error as Error).message}`);
+      notifyRef.current(`이미지를 올리지 못했습니다 · ${describeError(error)}`);
     } finally {
       if (temporary) void client.closeSftpSession(temporary).catch(() => undefined);
     }
@@ -623,7 +624,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
         setSessionId(created.id); onSessionId?.(tab.id, created.id);
         if (created.requiresTrust) { setPendingTrust({ hostId: host.id, sessionId: created.id, fingerprint: created.fingerprint }); setSshState('trust'); setSshStatus('호스트 키 확인 필요'); return; }
         setSshState('ready'); await attachSession(created.id);
-      } catch (error) { if (mountedRef.current) { setSshState('error'); setSshStatus(`SSH 오류 · ${(error as Error).message}`); } }
+      } catch (error) { if (mountedRef.current) { setSshState('error'); setSshStatus(`SSH · ${describeError(error)}`); } }
     });
   }, [attachSession, client, host.id, onSessionId, scheduleRetry, sshRunner, tab.id]);
   retryAttachRef.current = async () => {
@@ -658,7 +659,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     document.addEventListener('visibilitychange', wake); window.addEventListener('online', wake); window.addEventListener('pageshow', wake);
     return () => { document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', wake); window.removeEventListener('pageshow', wake); };
   }, [clearRetry, heartbeat]);
-  const approveTrust = async () => { if (!pendingTrust) return; await sshRunner.run(async () => { try { const originalId = await trustPendingSession(client, pendingTrust); sessionIdRef.current = originalId; if (!mountedRef.current) { closeRemoteSessionOnce(originalId, closedSshSessionIdsRef.current, (id) => client.closeSession(id)); return; } setSessionId(originalId); setPendingTrust(null); setSshState('ready'); await attachSession(originalId); } catch (error) { if (mountedRef.current) { setSshState('error'); setSshStatus(`SSH 오류 · ${(error as Error).message}`); } } }); };
+  const approveTrust = async () => { if (!pendingTrust) return; await sshRunner.run(async () => { try { const originalId = await trustPendingSession(client, pendingTrust); sessionIdRef.current = originalId; if (!mountedRef.current) { closeRemoteSessionOnce(originalId, closedSshSessionIdsRef.current, (id) => client.closeSession(id)); return; } setSessionId(originalId); setPendingTrust(null); setSshState('ready'); await attachSession(originalId); } catch (error) { if (mountedRef.current) { setSshState('error'); setSshStatus(`SSH · ${describeError(error)}`); } } }); };
 
   const connectSftp = useCallback(async () => {
     if (sftpBusy || sftpIdRef.current) return; setSftpBusy(true); setSftpError(''); setSftpStatus('SFTP 연결 중…');
@@ -666,7 +667,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       if (!mountedRef.current) { closeRemoteSessionOnce(result.session.id, closedSftpSessionIdsRef.current, (id) => client.closeSftpSession(id)); return; }
       if (result.requiresTrust) { setSftpTrust({ id: result.session.id, fingerprint: result.fingerprint ?? '' }); setSftpStatus('SFTP 호스트 키 확인 필요'); }
       else { setSftpId(result.session.id); await loadInitialFiles(result.session.id); }
-    } catch (error) { if (mountedRef.current) { setSftpError((error as Error).message); setSftpStatus('SFTP를 사용할 수 없음'); } } finally { if (mountedRef.current) setSftpBusy(false); }
+    } catch (error) { if (mountedRef.current) { setSftpError(describeError(error)); setSftpStatus('SFTP를 사용할 수 없음'); } } finally { if (mountedRef.current) setSftpBusy(false); }
   }, [client, host.id, loadInitialFiles, sftpBusy]);
   const connectWorkspace = async () => {
     await startWorkspaceConnections(
@@ -678,8 +679,8 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   useEffect(() => scheduleWorkspaceAutoStart(() => workspaceStartRef.current(), workspaceStartedRef), []);
   const toggleSshCollapsed = () => setCollapsedPanes((current) => togglePaneCollapse(current, 'ssh'));
   const toggleSftpCollapsed = () => setCollapsedPanes((current) => togglePaneCollapse(current, 'sftp'));
-  const approveSftpTrust = async () => { if (!sftpTrust) return; setSftpBusy(true); setSftpError(''); try { await client.trustSftpSession(sftpTrust.id); sftpIdRef.current = sftpTrust.id; if (!mountedRef.current) { closeRemoteSessionOnce(sftpTrust.id, closedSftpSessionIdsRef.current, (id) => client.closeSftpSession(id)); return; } setSftpId(sftpTrust.id); setSftpTrust(null); await loadInitialFiles(sftpTrust.id); } catch (error) { if (mountedRef.current) setSftpError((error as Error).message); } finally { if (mountedRef.current) setSftpBusy(false); } };
-  const runSftp = async (action: () => Promise<void>) => { setSftpBusy(true); setSftpError(''); try { await action(); } catch (error) { setSftpError((error as Error).message); } finally { setSftpBusy(false); } };
+  const approveSftpTrust = async () => { if (!sftpTrust) return; setSftpBusy(true); setSftpError(''); try { await client.trustSftpSession(sftpTrust.id); sftpIdRef.current = sftpTrust.id; if (!mountedRef.current) { closeRemoteSessionOnce(sftpTrust.id, closedSftpSessionIdsRef.current, (id) => client.closeSftpSession(id)); return; } setSftpId(sftpTrust.id); setSftpTrust(null); await loadInitialFiles(sftpTrust.id); } catch (error) { if (mountedRef.current) setSftpError(describeError(error)); } finally { if (mountedRef.current) setSftpBusy(false); } };
+  const runSftp = async (action: () => Promise<void>) => { setSftpBusy(true); setSftpError(''); try { await action(); } catch (error) { setSftpError(describeError(error)); } finally { setSftpBusy(false); } };
   const navigate = (side: PaneSide, path: string) => { if (sftpId) void runSftp(() => loadSide(side, sftpId, path)); };
   const runPrompt = async () => { if (!prompt || !sftpId || !promptValue.trim()) return; const value = promptValue.trim(); const side = prompt.side; const dir = pathRefOf(side).current; await runSftp(async () => { if (prompt.mode === 'mkdir') await client.sftpMkdir(sftpId, joinSftpPath(dir, value)); else await client.sftpRename(sftpId, joinSftpPath(dir, prompt.from), joinSftpPath(dir, value)); await loadSide(side, sftpId, dir); notifyRef.current(prompt.mode === 'mkdir' ? '폴더를 만들었습니다' : '이름을 변경했습니다'); }); setPrompt(null); };
   const confirmDelete = async () => { if (!confirm || !sftpId) return; const side = confirm.side; const dir = pathRefOf(side).current; await runSftp(async () => { const path = joinSftpPath(dir, confirm.name); if (confirm.kind === 'dir') await client.sftpDeleteDir(sftpId, path); else await client.sftpDeleteFile(sftpId, path); await loadSide(side, sftpId, dir); notifyRef.current('삭제했습니다'); }); setConfirm(null); };
@@ -744,7 +745,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       for (const item of items) {
         const path = joinSftpPath(dir, item.name);
         try { if (item.kind === 'dir') await client.sftpDeleteDir(sftpId, path); else await client.sftpDeleteFile(sftpId, path); outcome.deleted.push(item.name); }
-        catch (error) { outcome.failed.push({ name: item.name, message: (error as Error).message }); }
+        catch (error) { outcome.failed.push({ name: item.name, message: describeError(error) }); }
       }
       await loadSide(side, sftpId, dir);
     });
@@ -831,7 +832,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       if (!sftpId || trimmed === '' || trimmed === displayPath) return;
       let target: string;
       try { target = normalizeSftpPath(trimmed.replace(/^\/+/, '')); }
-      catch (error) { setSftpError((error as Error).message); return; }
+      catch (error) { setSftpError(describeError(error)); return; }
       if (target !== path) navigate(side, target);
     };
     const summary = summarizeSelection(files, sel.selected);
@@ -997,7 +998,7 @@ export function App() {
   const [deleteHostTarget, setDeleteHostTarget] = useState<Host | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false); const drawerButtonRef = useRef<HTMLButtonElement | null>(null); const drawerRef = useRef<HTMLElement | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
-  const refreshCatalog = useCallback(async () => { if (!client) { setCatalogState('error'); setCatalogNotice('개발 연결 설정을 입력해 주세요.'); return; } setCatalogState('loading'); setCatalogNotice(null); try { const [nextHosts, nextCredentials] = await Promise.all([client.listHosts(), client.listCredentials()]); setHosts(nextHosts); setCredentials(nextCredentials); setCatalogState('ready'); } catch (error) { setCatalogState('error'); setCatalogNotice(`목록 오류 · ${(error as Error).message}`); } }, [client]);
+  const refreshCatalog = useCallback(async () => { if (!client) { setCatalogState('error'); setCatalogNotice('개발 연결 설정을 입력해 주세요.'); return; } setCatalogState('loading'); setCatalogNotice(null); try { const [nextHosts, nextCredentials] = await Promise.all([client.listHosts(), client.listCredentials()]); setHosts(nextHosts); setCredentials(nextCredentials); setCatalogState('ready'); } catch (error) { setCatalogState('error'); setCatalogNotice(`목록 오류 · ${describeError(error)}`); } }, [client]);
   useEffect(() => { void refreshCatalog(); }, [refreshCatalog]);
   // Host reachability (liveness): poll the KEX-only probe every 30s so the host
   // list shows whether each server is up even with no open session. Sequential
@@ -1163,7 +1164,7 @@ export function App() {
       if (folder) setFolderCollapse((current) => { const next = expandFolderCollapse(current, folder, [...new Set([...allFolders, folder])]); if (!next.all) saveCollapsedFolders(collapsedFolderNames(next)); return next; });
       await refreshCatalog();
       setCatalogNotice(folder ? `${host.name} → ${folder}` : `${host.name} 폴더에서 꺼냄`);
-    } catch (error) { setCatalogNotice(`이동 실패 · ${(error as Error).message}`); }
+    } catch (error) { setCatalogNotice(`이동 실패 · ${describeError(error)}`); }
   };
   const submitFolderRename = async () => {
     if (!folderRename || !client) return;
@@ -1175,7 +1176,7 @@ export function App() {
       setFolderCollapse((current) => { if (current.all || !current.names.has(from)) return current; const names = new Set(current.names); names.delete(from); names.add(to); saveCollapsedFolders([...names]); return { all: false, names }; });
       await refreshCatalog();
       setCatalogNotice(`폴더 이름을 "${to}"(으)로 바꿨습니다`);
-    } catch (error) { setCatalogNotice(`이름 변경 실패 · ${(error as Error).message}`); }
+    } catch (error) { setCatalogNotice(`이름 변경 실패 · ${describeError(error)}`); }
   };
   const archivedCount = hosts.filter(isArchivedHost).length;
   const welcome = welcomePanel(catalogState, hosts.length - archivedCount);

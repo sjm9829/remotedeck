@@ -10,7 +10,7 @@
 
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { RemoteDeckClient, buildRestUrl, buildWsUrl, WS_SUBPROTOCOL_PREFIX } from '../index.js';
+import { RemoteDeckClient, RemoteDeckApiError, buildRestUrl, buildWsUrl, WS_SUBPROTOCOL_PREFIX } from '../index.js';
 
 // ── fetch stub ────────────────────────────────────────────────────────────────
 
@@ -115,6 +115,53 @@ describe('buildWsUrl', () => {
 describe('WS_SUBPROTOCOL_PREFIX', () => {
   it('matches the protocol constant', () => {
     assert.equal(WS_SUBPROTOCOL_PREFIX, 'remotedeck.v1.');
+  });
+});
+
+// ── RemoteDeckApiError ──────────────────────────────────────────────────────────
+
+describe('RemoteDeckApiError', () => {
+  it('carries status, code, serverMessage and preserves the legacy message format', async () => {
+    const responseBody = { error: { code: 'unavailable', message: 'ssh probe failed' } };
+    origFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify(responseBody), {
+      status: 503,
+      headers: { 'content-type': 'application/json' },
+    })) as any;
+    try {
+      const c = new RemoteDeckClient({ baseUrl: 'http://localhost:4100', token: 't'.repeat(40) });
+      await assert.rejects(() => c.listHosts(), (error: unknown) => {
+        assert.ok(error instanceof RemoteDeckApiError);
+        assert.equal(error.name, 'RemoteDeckApiError');
+        assert.equal(error.status, 503);
+        assert.equal(error.code, 'unavailable');
+        assert.equal(error.serverMessage, 'ssh probe failed');
+        assert.equal(error.message, '503 {"error":{"code":"unavailable","message":"ssh probe failed"}}');
+        return true;
+      });
+    } finally {
+      restoreFetch();
+    }
+  });
+
+  it('uses null code/serverMessage when the body has no structured error', async () => {
+    origFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response('{"unexpected":true}', {
+      status: 500,
+      headers: { 'content-type': 'application/json' },
+    })) as any;
+    try {
+      const c = new RemoteDeckClient({ baseUrl: '/remotedeck', mode: 'same-origin' });
+      await assert.rejects(() => c.listHosts(), (error: unknown) => {
+        assert.ok(error instanceof RemoteDeckApiError);
+        assert.equal(error.status, 500);
+        assert.equal(error.code, null);
+        assert.equal(error.serverMessage, null);
+        return true;
+      });
+    } finally {
+      restoreFetch();
+    }
   });
 });
 
