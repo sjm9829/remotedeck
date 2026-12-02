@@ -14,7 +14,7 @@ describe('terminal lifecycle identity', () => {
   });
 
   it('keys the mounted terminal effect only by connection identity', () => {
-    const source = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('../WorkspacePane.tsx', import.meta.url), 'utf8');
     expect(source).toContain('const terminalKey = terminalIdentity(host)');
     expect(source).toContain('}, [terminalKey]);');
     expect(source).not.toContain('[host.id, host.name]');
