@@ -1,12 +1,13 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Store } from '@remotedeck/core/store';
 import type { SessionManager } from '@remotedeck/core/session/manager';
+import type { SftpSessionManager } from '@remotedeck/core/session/sftp-manager';
 import type { TicketStore } from '@remotedeck/core/ticket';
 import { v4 as uuidv4 } from 'uuid';
 import type { LivenessChecker } from './liveness.js';
 import type { SessionMetricsProvider } from './metrics.js';
 
-export interface RouteDeps { store: Store; manager: SessionManager; ticketStore: TicketStore; startTime: number; version: string; checkHost: LivenessChecker; sessionMetrics: SessionMetricsProvider; }
+export interface RouteDeps { store: Store; manager: SessionManager; sftpManager: SftpSessionManager; ticketStore: TicketStore; startTime: number; version: string; checkHost: LivenessChecker; sessionMetrics: SessionMetricsProvider; }
 
 const CRED_TYPES = new Set(['key', 'password', 'agent']);
 const FINGERPRINT_RE = /^SHA256:[A-Za-z0-9+/=]+$/;
@@ -16,7 +17,7 @@ function fail(reply: FastifyReply, status: number, code: string, message: string
 }
 
 export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
-  const { store, manager, ticketStore, startTime, version, checkHost, sessionMetrics } = deps;
+  const { store, manager, sftpManager, ticketStore, startTime, version, checkHost, sessionMetrics } = deps;
 
   app.get('/api/status', async () => {
     const c = store.statusCounts();
@@ -75,9 +76,28 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     return { data: store.getHost(req.params.id) };
   });
 
-  app.delete<{ Params: { id: string } }>('/api/hosts/:id', async (req, reply) => {
-    if (!store.getHost(req.params.id)) return fail(reply, 404, 'not_found', 'host not found');
-    if (store.hostHasSessions(req.params.id)) return fail(reply, 409, 'conflict', 'host has sessions');
+  // Deleting a host removes its stored connection/session history. Terminal
+  // sessions (closed/failed) never block deletion; a live SSH or SFTP session
+  // does. `?closeSessions=true` closes those live sessions first, so the UI can
+  // delete a host whose tabs are still open. Credentials are never deleted here.
+  app.delete<{ Params: { id: string }; Querystring: { closeSessions?: string } }>('/api/hosts/:id', async (req, reply) => {
+    const host = store.getHost(req.params.id);
+    if (!host) return fail(reply, 404, 'not_found', 'host not found');
+    const closeSessions = req.query?.closeSessions === 'true' || req.query?.closeSessions === '1';
+    const live = store.hostHasLiveSessions(req.params.id);
+    if (live && !closeSessions) return fail(reply, 409, 'conflict', 'host has live sessions');
+    if (live) {
+      const terminal = ['closed', 'failed'];
+      for (const session of store.listSessions().filter((s) => s.hostId === req.params.id && !terminal.includes(s.state))) {
+        try { await manager.closeSession(session.id); }
+        catch { store.updateSession(session.id, { state: 'closed', writerId: null, closedAt: new Date().toISOString() }); }
+      }
+      const liveSftp = ['starting', 'awaiting-trust', 'ready'];
+      for (const sftp of store.listSftpSessions().filter((s) => s.hostId === req.params.id && s.closedAt === null && liveSftp.includes(s.status))) {
+        try { await sftpManager.close(sftp.id); }
+        catch { store.updateSftpSession(sftp.id, { status: 'error', reason: 'host deleted', closedAt: new Date().toISOString() }); }
+      }
+    }
     store.deleteHost(req.params.id);
     return reply.code(204).send();
   });

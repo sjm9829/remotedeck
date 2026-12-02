@@ -36,13 +36,36 @@ export class SqliteStore implements Store {
       .run(merged.name, merged.hostname, merged.port, merged.username, merged.credentialId, merged.hostKeyFingerprint, merged.hostKeyTrusted ? 1 : 0, JSON.stringify(merged.tags), now(), id);
     return this.getHost(id);
   }
-  deleteHost(id: string): boolean { return this.db.prepare('DELETE FROM hosts WHERE id = ?').run(id).changes > 0; }
+  /** Delete the host together with its session history.
+   *  Foreign keys are ON in production, so child rows are removed first:
+   *  audit_logs and session_attachments -> shell_sessions -> ssh_connections -> host.
+   *  sftp_sessions has no foreign key, so its rows are removed explicitly. */
+  deleteHost(id: string): boolean {
+    const remove = this.db.transaction((hostId: string): number => {
+      const sessionsOfHost = 'SELECT s.id FROM shell_sessions s JOIN ssh_connections sc ON sc.id = s.connection_id WHERE sc.host_id = ?';
+      this.db.prepare(`DELETE FROM audit_logs WHERE session_id IN (${sessionsOfHost})`).run(hostId);
+      this.db.prepare(`DELETE FROM session_attachments WHERE session_id IN (${sessionsOfHost})`).run(hostId);
+      this.db.prepare('DELETE FROM shell_sessions WHERE connection_id IN (SELECT id FROM ssh_connections WHERE host_id = ?)').run(hostId);
+      this.db.prepare('DELETE FROM ssh_connections WHERE host_id = ?').run(hostId);
+      this.db.prepare('DELETE FROM sftp_sessions WHERE hostId = ?').run(hostId);
+      return this.db.prepare('DELETE FROM hosts WHERE id = ?').run(hostId).changes;
+    });
+    return remove(id) > 0;
+  }
   setHostTrust(id: string, fingerprint: string): HostRow | null {
     this.db.prepare('UPDATE hosts SET host_key_fingerprint = ?, host_key_trusted = 1, updated_at = ? WHERE id = ?').run(fingerprint, now(), id);
     return this.getHost(id);
   }
   hostReferencesCredential(id: string): boolean { return (this.db.prepare('SELECT COUNT(*) AS c FROM hosts WHERE credential_id = ?').get(id) as { c: number }).c > 0; }
-  hostHasSessions(id: string): boolean { return (this.db.prepare('SELECT COUNT(*) AS c FROM ssh_connections WHERE host_id = ?').get(id) as { c: number }).c > 0; }
+  hostHasLiveSessions(id: string): boolean {
+    const ssh = this.db.prepare(
+      "SELECT COUNT(*) AS c FROM shell_sessions s JOIN ssh_connections sc ON sc.id = s.connection_id WHERE sc.host_id = ? AND s.status NOT IN ('closed', 'failed')",
+    ).get(id) as { c: number };
+    const sftp = this.db.prepare(
+      "SELECT COUNT(*) AS c FROM sftp_sessions WHERE hostId = ? AND closedAt IS NULL AND status IN ('starting', 'awaiting-trust', 'ready')",
+    ).get(id) as { c: number };
+    return ssh.c > 0 || sftp.c > 0;
+  }
 
   createCredential(c: NewCredential): CredentialRow {
     const id = randomUUID(); const ts = now();

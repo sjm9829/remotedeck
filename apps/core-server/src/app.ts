@@ -80,7 +80,7 @@ export function createApp(deps: AppDeps, opts: { logger?: boolean; idleTimeoutMs
 
   app.get(HEALTH_PATH, async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
   const livenessTransport = deps.livenessTransport ?? new Ssh2Transport({ readyTimeoutMs: 3_000 });
-  registerRoutes(app, { store, manager, ticketStore, startTime: Date.now(), version: VERSION, checkHost: createLivenessChecker(livenessTransport), sessionMetrics: createSessionMetrics((id) => manager.getShell(id)) });
+  registerRoutes(app, { store, manager, sftpManager, ticketStore, startTime: Date.now(), version: VERSION, checkHost: createLivenessChecker(livenessTransport), sessionMetrics: createSessionMetrics((id) => manager.getShell(id)) });
   registerSftpRoutes(app, { sftpManager });
 
   const attachWebSocketServer = attachWs(app, { manager, ticketStore });

@@ -196,6 +196,17 @@ export class RemoteDeckClient {
     return (await j(await fetch(this.restUrl(`/api/hosts/${id}/trust`), { method: 'POST', headers: this.headers(true), body: JSON.stringify({ fingerprint }), ...this.fetchOpts() }))).data;
   }
 
+  /**
+   * Delete a saved host together with its stored connection/session history.
+   * Terminal history never blocks deletion. A live SSH/SFTP session does, unless
+   * `closeSessions` is set: the server then closes those sessions before deleting.
+   * The credential itself is not deleted (it may be shared by other hosts).
+   */
+  async deleteHost(id: string, opts: { closeSessions?: boolean } = {}): Promise<void> {
+    const query = opts.closeSessions ? '?closeSessions=true' : '';
+    await j(await fetch(this.restUrl(`/api/hosts/${id}${query}`), { method: 'DELETE', headers: this.headers(), ...this.fetchOpts() }));
+  }
+
   // ---- Credentials -----------------------------------------------------------
 
   async listCredentials(): Promise<Credential[]> {

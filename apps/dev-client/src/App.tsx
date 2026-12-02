@@ -13,7 +13,7 @@ import { adoptSocket, closeSocketRef } from './socket-slot.js';
 import { createExclusiveRunner } from './async-guard.js';
 import { createUploadFlow } from './upload-flow.js';
 import { trustPendingSession, type PendingSshTrust } from './ssh-trust-flow.js';
-import { activateMostRecentHostTab, activateWorkspaceTab, addWorkspaceTab, closeWorkspaceTab, createWorkspaceTabsState, setWorkspaceTabSession, type WorkspaceTab, type WorkspaceTabsState } from './workspace-tabs.js';
+import { activateMostRecentHostTab, activateWorkspaceTab, addWorkspaceTab, closeWorkspaceTab, createWorkspaceTabsState, removeHostTabs, setWorkspaceTabSession, type WorkspaceTab, type WorkspaceTabsState } from './workspace-tabs.js';
 import { MAX_AUTO_ATTEMPTS, backoffMs, classifyClose, isSessionGoneError, isTerminalSessionState } from './reconnect-policy.js';
 import { createHeartbeat } from './heartbeat.js';
 import { collapsedFolderNames, expandFolderCollapse, folderNames, folderOf, groupHosts, initialFolderCollapse, isFolderCollapsed, normalizeFolderName, renameFolderTag, setFolderTag, toggleFolderCollapse, visibleTags, type FolderCollapse } from './host-folders.js';
@@ -26,6 +26,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { DEFAULT_SFTP_HEIGHT, MAX_SFTP_HEIGHT, MIN_SFTP_HEIGHT, clampSftpHeight, resizeSftpWithKey } from './split-layout.js';
 import { buildCredentialRequest, emptyCredentialDraft, type NewCredentialDraft } from './credential-draft.js';
 import { persistHost } from './host-save.js';
+import { hostDeleteFailure, hostDeleteNote } from './host-delete.js';
 import { layoutForWidth, type RemoteDeckLayout } from './responsive-layout.js';
 import { MOBILE_KEY_ROWS, NO_MODIFIERS, buttonPress, resolveKeyboardKey, toggleModifier, type ModifierState, type MobileKey } from './mobile-keys.js';
 import { joinSftpPath, normalizeSftpPath, parentSftpPath } from './sftp-path.js';
@@ -141,7 +142,7 @@ function Dialog({ label, onCancel, children, small = false, light = false }: { l
   return <div ref={ref} className="rd-modal" role="dialog" aria-modal="true" aria-label={label}><div className={`rd-modal-box ${small ? 'small' : ''}${light ? ' light' : ''}`}>{children}</div></div>;
 }
 
-function HostModal({ host, credentials, folders, busy, error, onCancel, onSave }: { host: Host | null; credentials: readonly Credential[]; folders: readonly string[]; busy: boolean; error: string; onCancel: () => void; onSave: (draft: HostDraft, credential: NewCredentialDraft, clearSecret: () => void) => Promise<void> }) {
+export function HostModal({ host, credentials, folders, busy, error, onCancel, onSave, onDelete }: { host: Host | null; credentials: readonly Credential[]; folders: readonly string[]; busy: boolean; error: string; onCancel: () => void; onSave: (draft: HostDraft, credential: NewCredentialDraft, clearSecret: () => void) => Promise<void>; onDelete: () => void }) {
   const [draft, setDraft] = useState(() => hostDraft(host));
   const [newCredential, setNewCredential] = useState(emptyCredentialDraft);
   const titleId = useId();
@@ -172,7 +173,7 @@ function HostModal({ host, credentials, folders, busy, error, onCancel, onSave }
       </fieldset>}
       <p className="rd-form-note">비밀 값은 전송 직후 입력 상태에서 지우며 목록·오류에 다시 표시하지 않습니다.</p>
       {error && <p className="rd-inline-error" role="alert">{error}</p>}
-      <div className="rd-modal-actions"><button type="button" onClick={onCancel} disabled={busy}>취소</button><button className="primary" type="submit" disabled={busy}>{busy ? '저장 중…' : '저장'}</button></div>
+      <div className="rd-modal-actions">{host && <button type="button" className="danger rd-modal-delete" onClick={onDelete} disabled={busy}>삭제</button>}<button type="button" onClick={onCancel} disabled={busy}>취소</button><button className="primary" type="submit" disabled={busy}>{busy ? '저장 중…' : '저장'}</button></div>
     </form>
   </div>;
 }
@@ -988,6 +989,7 @@ export function App() {
   const [folderRename, setFolderRename] = useState<{ from: string; value: string } | null>(null);
   const reportSessionId = useCallback((tabId: string, sessionId: string | null) => { setTabs((current) => setWorkspaceTabSession(current, tabId, sessionId)); }, []);
   const [modalHost, setModalHost] = useState<Host | null | undefined>(undefined); const [modalBusy, setModalBusy] = useState(false); const [modalError, setModalError] = useState('');
+  const [deleteHostTarget, setDeleteHostTarget] = useState<Host | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false); const drawerButtonRef = useRef<HTMLButtonElement | null>(null); const drawerRef = useRef<HTMLElement | null>(null);
   const refreshCatalog = useCallback(async () => { if (!client) { setCatalogState('error'); setCatalogNotice('개발 연결 설정을 입력해 주세요.'); return; } setCatalogState('loading'); setCatalogNotice(null); try { const [nextHosts, nextCredentials] = await Promise.all([client.listHosts(), client.listCredentials()]); setHosts(nextHosts); setCredentials(nextCredentials); setCatalogState('ready'); } catch (error) { setCatalogState('error'); setCatalogNotice(`목록 오류 · ${(error as Error).message}`); } }, [client]);
   useEffect(() => { void refreshCatalog(); }, [refreshCatalog]);
@@ -1071,6 +1073,28 @@ export function App() {
       clearSecret();
       setModalError(credentialRequest ? '저장하지 못했습니다. 비밀 값은 지워졌습니다. 다시 입력해 주세요.' : '호스트를 저장하지 못했습니다. 입력 내용을 확인해 주세요.');
     } finally { clearSecret(); setModalBusy(false); }
+  };
+  // Delete a saved host: the server closes any live SSH/SFTP session first, then
+  // removes the host and its session history. The local tabs for that host are
+  // dropped afterwards, so no pane keeps pointing at a deleted host.
+  const confirmDeleteHost = async () => {
+    const target = deleteHostTarget;
+    if (!target || !client) return;
+    setDeleteHostTarget(null); setModalBusy(true); setModalError('');
+    const hostTabs = tabs.tabs.filter((tab) => tab.hostId === target.id);
+    try {
+      await client.deleteHost(target.id, { closeSessions: true });
+      setTabs((current) => removeHostTabs(current, target.id));
+      for (const tab of hostTabs) clearPaneState(tab.id);
+      setTabStatus((current) => { const next = { ...current }; for (const tab of hostTabs) delete next[tab.id]; return next; });
+      setSelectedHostId((current) => current === target.id ? null : current);
+      setHostReach((current) => { const next = { ...current }; delete next[target.id]; return next; });
+      await refreshCatalog();
+      setCatalogNotice(`"${target.name}" 호스트를 삭제했습니다`);
+    } catch (error) {
+      // Keep the form open with the failure so the operator can retry or cancel.
+      setModalHost(target); setModalError(hostDeleteFailure(error));
+    } finally { setModalBusy(false); }
   };
   const activateTab = (tabId: string) => setTabs((current) => activateWorkspaceTab(current, tabId));
   const tabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -1172,6 +1196,7 @@ export function App() {
       </section></main>
     {folderRename && <Dialog small label="폴더 이름 변경" onCancel={() => setFolderRename(null)}><form onSubmit={(event) => { event.preventDefault(); void submitFolderRename(); }}><label>폴더 이름<input aria-label="폴더 이름" value={folderRename.value} maxLength={40} onChange={(event) => setFolderRename((current) => current ? { ...current, value: event.target.value } : current)} /></label><p className="rd-form-note">같은 이름의 폴더가 이미 있으면 하나로 합쳐집니다.</p><div className="rd-modal-actions"><button type="button" onClick={() => setFolderRename(null)}>취소</button><button className="primary" type="submit" disabled={!normalizeFolderName(folderRename.value)}>변경</button></div></form></Dialog>}
     {closeConfirm && <Dialog small label="세션 종료 확인" onCancel={() => setCloseConfirm(null)}><p><strong>{closeConfirm.label}</strong> 탭을 닫으면 연결된 SSH 세션이 종료되고, 실행 중인 작업도 함께 끝납니다.</p><div className="rd-modal-actions"><button onClick={() => setCloseConfirm(null)}>취소</button><button className="danger" onClick={() => { const index = tabs.tabs.findIndex((item) => item.id === closeConfirm.tabId); setCloseConfirm(null); if (index >= 0) closeTab(closeConfirm.tabId, index); }}>세션 종료</button></div></Dialog>}
-    {modalHost !== undefined && <HostModal key={modalHost?.id ?? 'new'} host={modalHost} credentials={credentials} folders={allFolders} busy={modalBusy} error={modalError} onCancel={() => setModalHost(undefined)} onSave={saveHost} />}
+    {deleteHostTarget && <Dialog small label="호스트 삭제 확인" onCancel={() => setDeleteHostTarget(null)}><p><strong>{deleteHostTarget.name}</strong> ({deleteHostTarget.username}@{deleteHostTarget.hostname}:{deleteHostTarget.port}) 호스트를 삭제할까요?</p><p className="rd-form-note">{hostDeleteNote(tabs.tabs.filter((tab) => tab.hostId === deleteHostTarget.id).length)}</p><div className="rd-modal-actions"><button onClick={() => setDeleteHostTarget(null)}>취소</button><button className="danger" onClick={() => void confirmDeleteHost()}>삭제</button></div></Dialog>}
+    {modalHost !== undefined && <HostModal key={modalHost?.id ?? 'new'} host={modalHost} credentials={credentials} folders={allFolders} busy={modalBusy} error={modalError} onCancel={() => setModalHost(undefined)} onSave={saveHost} onDelete={() => { if (!modalHost) return; setDeleteHostTarget(modalHost); setModalHost(undefined); }} />}
   </div>;
 }

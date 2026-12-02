@@ -273,6 +273,18 @@ describe('RemoteDeckClient - host and credential CRUD contracts', () => {
     assert.deepEqual(JSON.parse(fetchCalls[1].options.body), { port: 2202, user: 'admin', credentialId: null });
   });
 
+  it('deletes a host and asks the server to close live sessions only when requested', async () => {
+    stubFetch({});
+    const c = new RemoteDeckClient({ baseUrl: '/remotedeck', mode: 'same-origin' });
+    await c.deleteHost('h3');
+    await c.deleteHost('h4', { closeSessions: true });
+
+    assert.equal(fetchCalls[0].url, '/remotedeck/api/hosts/h3');
+    assert.equal(fetchCalls[0].options.method, 'DELETE');
+    assert.equal(fetchCalls[1].url, '/remotedeck/api/hosts/h4?closeSessions=true');
+    assert.equal(fetchCalls[1].options.method, 'DELETE');
+  });
+
   it('lists, gets, and updates credentials without exposing a secret field', async () => {
     stubFetch({ data: [] });
     const c = new RemoteDeckClient({ baseUrl: '/remotedeck', mode: 'same-origin' });

@@ -47,6 +47,13 @@ export function activateMostRecentHostTab(state: WorkspaceTabsState, hostId: Hos
   return existing ? activateWorkspaceTab(state, existing.id) : state;
 }
 
+/** Close every tab that belongs to one host (host deletion). */
+export function removeHostTabs(state: WorkspaceTabsState, hostId: HostId): WorkspaceTabsState {
+  let next = state;
+  for (const tab of state.tabs.filter((item) => item.hostId === hostId)) next = closeWorkspaceTab(next, tab.id);
+  return next;
+}
+
 export function closeWorkspaceTab(state: WorkspaceTabsState, id: WorkspaceTabId): WorkspaceTabsState {
   const index = state.tabs.findIndex((tab) => tab.id === id);
   if (index < 0) return state;

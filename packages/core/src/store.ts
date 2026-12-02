@@ -92,7 +92,8 @@ export interface Store {
   deleteHost(id: string): boolean;
   setHostTrust(id: string, fingerprint: string): HostRow | null;
   hostReferencesCredential(id: string): boolean;
-  hostHasSessions(id: string): boolean;
+  /** True while the host still has a non-terminal SSH session or a live SFTP session. */
+  hostHasLiveSessions(id: string): boolean;
 
   createCredential(c: NewCredential): CredentialRow;
   listCredentials(): CredentialRow[];
@@ -137,14 +138,23 @@ export class MemoryStore implements Store {
     Object.assign(row, fields, { updatedAt: now() });
     return row;
   }
-  deleteHost(id: string): boolean { return this.hosts.delete(id); }
+  /** Delete the host and every session row that belongs to it (terminal history included). */
+  deleteHost(id: string): boolean {
+    if (!this.hosts.has(id)) return false;
+    for (const [sessionId, session] of this.sessions) if (session.hostId === id) this.sessions.delete(sessionId);
+    for (const [sftpId, sftp] of this.sftpSessions) if (sftp.hostId === id) this.sftpSessions.delete(sftpId);
+    return this.hosts.delete(id);
+  }
   setHostTrust(id: string, fingerprint: string): HostRow | null {
     const row = this.hosts.get(id); if (!row) return null;
     row.hostKeyFingerprint = fingerprint; row.hostKeyTrusted = true; row.updatedAt = now();
     return row;
   }
   hostReferencesCredential(id: string): boolean { return [...this.hosts.values()].some((h) => h.credentialId === id); }
-  hostHasSessions(id: string): boolean { return [...this.sessions.values()].some((s) => s.hostId === id); }
+  hostHasLiveSessions(id: string): boolean {
+    return [...this.sessions.values()].some((s) => s.hostId === id && s.state !== 'closed' && s.state !== 'failed')
+      || [...this.sftpSessions.values()].some((s) => s.hostId === id && s.closedAt === null && ['starting', 'awaiting-trust', 'ready'].includes(s.status));
+  }
 
   createCredential(c: NewCredential): CredentialRow {
     const enc = c.secret ? serializePayload(encrypt(c.secret, this.masterKey)) : null;

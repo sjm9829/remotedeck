@@ -121,6 +121,24 @@ describe('App — same-origin (production) UI contract', () => {
     expect(html).toMatch(/aria-label="K6 · 2 작업 공간"[^>]*hidden=""[^>]*data-workspace-id="tab-2"/);
   });
 
+  it('offers host deletion only when editing a saved host', async () => {
+    await render(SAME_ORIGIN_ENV);
+    const { HostModal } = await import('../App.js');
+    const React = await import('react');
+    const { renderToString } = await import('react-dom/server');
+    const host = {
+      id: 'h1', name: 'K6', hostname: 'k6.internal', port: 22, username: 'operator',
+      credentialId: null, tags: [], hostKeyFingerprint: null, hostKeyTrusted: false,
+      createdAt: '', updatedAt: '',
+    };
+    const props = { credentials: [], folders: [], busy: false, error: '', onCancel: () => {}, onSave: async () => {}, onDelete: () => {} };
+    const editing = renderToString(React.createElement(HostModal, { ...props, host }));
+    expect(editing).toContain('rd-modal-delete');
+    expect(editing).toContain('삭제');
+    const creating = renderToString(React.createElement(HostModal, { ...props, host: null }));
+    expect(creating).not.toContain('rd-modal-delete');
+  });
+
   it('re-mounts a workspace with the pane layout it had (collapsed file pane, size)', async () => {
     await render(SAME_ORIGIN_ENV);
     const { WorkspacePane } = await import('../App.js');
