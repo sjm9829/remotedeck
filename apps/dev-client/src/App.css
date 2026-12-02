@@ -357,6 +357,19 @@ button:hover { border-color: transparent; background: var(--rd-panel-3); }
 .rd-host-card-copy strong, .rd-host-card-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-host-card-copy strong { color: var(--rd-fg); }
 .rd-host-card-copy small { margin-top: 2px; color: var(--rd-muted); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; }
+/* Resume sessions: detached/writer-free shells the server still holds. */
+.rd-resume { width: min(760px, 100%); margin: 0 0 18px; text-align: left; }
+.rd-resume h2 { color: var(--rd-fg-strong); font-size: 13px; font-weight: 600; margin: 0 0 4px; }
+.rd-resume .rd-resume-note { color: var(--rd-muted); font-size: 11px; margin: 0 0 8px; }
+.rd-resume ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.rd-resume-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: var(--rd-panel); }
+.rd-resume-copy { min-width: 0; flex: 1; overflow: hidden; }
+.rd-resume-copy strong, .rd-resume-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-resume-copy small { color: var(--rd-muted); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.rd-resume-when { flex: 0 0 auto; color: var(--rd-muted); font-size: 11px; white-space: nowrap; }
+/* Last-connection line on the welcome host cards (only when the server has history). */
+.rd-host-card-copy .rd-host-card-meta { color: var(--rd-faint); }
+.rd-host-card-copy .rd-host-card-meta[data-tone="error"] { color: var(--rd-danger); }
 
 /* ---- Toast ---- */
 .rd-toast { position: absolute; left: 50%; bottom: 46px; z-index: 40; max-width: calc(100% - 24px); padding: 8px 15px; border: 0; border-radius: 999px; background: var(--rd-toast); color: var(--rd-toast-fg); font-size: 12px; font-weight: 500; box-shadow: 0 6px 24px var(--rd-shadow); transform: translateX(-50%); pointer-events: none; animation: rd-toast-in 160ms ease-out; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -462,6 +475,11 @@ button:hover { border-color: transparent; background: var(--rd-panel-3); }
   .rd-quick-input-row input { font-size: 16px; }
   .rd-quick-row { min-height: 44px; }
   .rd-quick-btn .rd-quick-btn-label, .rd-quick-btn .rd-quick-kbd { display: none; }
+  /* Phones: resume rows wrap — the copy keeps its line, the timestamp drops under
+     it and the two actions share the remaining width. */
+  .rd-resume-row { flex-wrap: wrap; }
+  .rd-resume-when { order: 1; flex-basis: 100%; }
+  .rd-resume-row button { flex: 1; }
 }
 
 /* Touch devices have no hover: keep every row action reachable with comfortable targets. */
@@ -470,6 +488,7 @@ button:hover { border-color: transparent; background: var(--rd-panel-3); }
   button.icon { min-width: 40px; min-height: 40px; }
   .rd-host-list li { grid-template-columns: minmax(0, 1fr) 40px 40px; }
   .rd-host-open { min-height: 48px; }
+  .rd-resume button { min-height: 40px; }
   .rd-session-tab, .rd-session-tab > button { min-height: 0; }
   /* Touch devices (phones and tablets): the special-key bar (Ctrl/Alt/Esc/Tab/arrows…) above the terminal.
      On phones it hides while the Files view is shown; tablets keep both panes visible, so it always shows. */

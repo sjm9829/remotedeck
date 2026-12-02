@@ -1,11 +1,12 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { RemoteDeckClient } from '@remotedeck/client-sdk';
-import type { Credential, Host } from '@remotedeck/types';
+import type { Credential, Host, SshSession } from '@remotedeck/types';
 import { resolveConfig } from './config.js';
 import { activateMostRecentHostTab, activateWorkspaceTab, addWorkspaceTab, closeWorkspaceTab, createWorkspaceTabsState, removeHostTabs, setWorkspaceTabSession, type WorkspaceTabsState } from './workspace-tabs.js';
 import { collapsedFolderNames, expandFolderCollapse, folderNames, folderOf, groupHosts, initialFolderCollapse, isFolderCollapsed, normalizeFolderName, renameFolderTag, setFolderTag, toggleFolderCollapse, visibleTags, type FolderCollapse } from './host-folders.js';
 import { hasArchivedTag, hostLiveStates, needsCloseConfirm, setArchivedTag, sortHosts } from './host-order.js';
 import { loadRecent, saveRecent, touchRecent, welcomeRecentHosts, type RecentMap } from './host-recent.js';
+import { hostConnectionHistory, mergeRecentWithHistory, relativeTimeKo, resumableSessions, type ResumableSession } from './session-history.js';
 import { defaultFontSize, loadCollapsedFolders, loadFontSize, loadSidebarHidden, saveCollapsedFolders, saveFontSize, saveSidebarHidden, stepFontSize } from './terminal-prefs.js';
 import { layoutForWidth, type RemoteDeckLayout } from './responsive-layout.js';
 import { buildCredentialRequest, emptyCredentialDraft, type NewCredentialDraft } from './credential-draft.js';
@@ -16,6 +17,7 @@ import { IconBolt, IconChevronRight, IconClose, IconEdit, IconFolder, IconMenu, 
 import { hostLedLabel, hostLedStatus } from './host-status.js';
 import { isQuickConnectShortcut, prefersCommandKey, quickConnectKeyHint } from './quick-connect.js';
 import { QuickConnect } from './QuickConnect.js';
+import { ResumeSessions } from './ResumeSessions.js';
 import { saveTabState, loadTabState, type PersistedTabState } from './session-persistence.js';
 import { clearPaneState } from './pane-persistence.js';
 import { attachInput, findAttachHost, parseAttachRequest, REMOTEDECK_READY_TYPE, type AttachRequest } from './workbench-attach.js';
@@ -156,6 +158,23 @@ export function App() {
   const [deleteHostTarget, setDeleteHostTarget] = useState<Host | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false); const drawerButtonRef = useRef<HTMLButtonElement | null>(null); const drawerRef = useRef<HTMLElement | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
+  // Server-side session list: powers the welcome "resume" section and the last-connection
+  // line on the host cards. History is optional — on failure keep the previous snapshot.
+  const [serverSessions, setServerSessions] = useState<SshSession[]>([]);
+  const [resumeBusyId, setResumeBusyId] = useState<string | null>(null);
+  const [closeSessionTarget, setCloseSessionTarget] = useState<ResumableSession<Host> | null>(null);
+  const refreshSessions = useCallback(async () => {
+    if (!client) return;
+    try { setServerSessions(await client.listSessions()); } catch { /* keep previous; history is optional */ }
+  }, [client]);
+  useEffect(() => { if (catalogState === 'ready') void refreshSessions(); }, [catalogState, refreshSessions]);
+  useEffect(() => { if (tabs.tabs.length === 0) void refreshSessions(); }, [tabs.tabs.length, refreshSessions]);
+  useEffect(() => { if (quickOpen) void refreshSessions(); }, [quickOpen, refreshSessions]);
+  useEffect(() => {
+    const onVisibility = () => { if (document.visibilityState === 'visible') void refreshSessions(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [refreshSessions]);
   const refreshCatalog = useCallback(async () => { if (!client) { setCatalogState('error'); setCatalogNotice('개발 연결 설정을 입력해 주세요.'); return; } setCatalogState('loading'); setCatalogNotice(null); try { const [nextHosts, nextCredentials] = await Promise.all([client.listHosts(), client.listCredentials()]); setHosts(nextHosts); setCredentials(nextCredentials); setCatalogState('ready'); } catch (error) { setCatalogState('error'); setCatalogNotice(`목록 오류 · ${describeError(error)}`); } }, [client]);
   useEffect(() => { void refreshCatalog(); }, [refreshCatalog]);
   // Host reachability (liveness): poll the KEX-only probe every 30s so the host
@@ -211,7 +230,21 @@ export function App() {
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
   }, []);
-  const openHost = (host: Host, initialInput?: string) => { setRecent((current) => { const next = touchRecent(current, host.id, Date.now()); saveRecent(next); return next; }); setSelectedHostId(host.id); const ordinal = (hostOrdinals.current.get(host.id) ?? 0) + 1; hostOrdinals.current.set(host.id, ordinal); tabCounter.current += 1; setTabs((current) => addWorkspaceTab(current, { id: `workspace-${tabCounter.current}`, hostId: host.id, label: `${host.name} · ${ordinal}`, ...(initialInput ? { initialInput } : {}) })); setDrawerOpen(false); drawerButtonRef.current?.focus(); };
+  // Tab opening core: one place for the ordinal/counter/recent bookkeeping so both
+  // plain opens and session-resume opens behave identically.
+  const openHostTab = (host: Host, opts?: { initialInput?: string; sessionId?: string }) => {
+    setRecent((current) => { const next = touchRecent(current, host.id, Date.now()); saveRecent(next); return next; });
+    setSelectedHostId(host.id);
+    const ordinal = (hostOrdinals.current.get(host.id) ?? 0) + 1;
+    hostOrdinals.current.set(host.id, ordinal);
+    tabCounter.current += 1;
+    setTabs((current) => addWorkspaceTab(current, { id: `workspace-${tabCounter.current}`, hostId: host.id, label: `${host.name} · ${ordinal}`, ...(opts?.initialInput ? { initialInput: opts.initialInput } : {}), ...(opts?.sessionId ? { sessionId: opts.sessionId } : {}) }));
+    setDrawerOpen(false);
+    drawerButtonRef.current?.focus();
+  };
+  const openHost = (host: Host, initialInput?: string) => openHostTab(host, { initialInput });
+  // Resume a detached/writer-free server session: the tab re-attaches and replays scrollback.
+  const resumeSession = (item: ResumableSession<Host>) => openHostTab(item.host, { sessionId: item.session.id });
   // 2026-11-23: Workbench "터미널에서 이어가기" — the embedding Workbench (same origin)
   // asks for a tab on a saved host that attaches to its tmux session. Tell it we listen.
   const [pendingAttach, setPendingAttach] = useState<AttachRequest | null>(null);
@@ -278,6 +311,21 @@ export function App() {
       setModalHost(target); setModalError(hostDeleteFailure(error));
     } finally { setModalBusy(false); }
   };
+  // Close a resumable server session from the welcome screen (after the confirm dialog).
+  const confirmCloseServerSession = async () => {
+    const target = closeSessionTarget;
+    if (!target || !client) { setCloseSessionTarget(null); return; }
+    setCloseSessionTarget(null);
+    setResumeBusyId(target.session.id);
+    try {
+      await client.closeSession(target.session.id);
+      await refreshSessions();
+    } catch (error) {
+      setCatalogNotice(`세션 종료 실패 · ${describeError(error)}`);
+    } finally {
+      setResumeBusyId(null);
+    }
+  };
   const activateTab = (tabId: string) => setTabs((current) => activateWorkspaceTab(current, tabId));
   const tabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || tabs.tabs.length === 0) return;
@@ -340,7 +388,12 @@ export function App() {
   const welcome = welcomePanel(catalogState, hosts.length - archivedCount);
   const liveByHost = hostLiveStates(tabs.tabs, tabStatus);
   const visibleHosts = sortHosts(filterHosts(hosts, query, showArchived));
-  const welcomeHosts = welcomeRecentHosts(filterHosts(hosts, '', false), recent);
+  const openSessionIds = useMemo(() => new Set(tabs.tabs.map((tab) => tab.sessionId).filter((id): id is string => id !== null)), [tabs]);
+  const resumables = useMemo(() => resumableSessions(serverSessions, hosts, openSessionIds), [serverSessions, hosts, openSessionIds]);
+  const history = useMemo(() => hostConnectionHistory(serverSessions), [serverSessions]);
+  const mergedRecent = useMemo(() => mergeRecentWithHistory(recent, history), [recent, history]);
+  const now = Date.now();
+  const welcomeHosts = welcomeRecentHosts(filterHosts(hosts, '', false), mergedRecent);
   const allFolders = folderNames(hosts);
   const searching = query.trim() !== '';
   const groups = groupHosts(visibleHosts);
@@ -376,12 +429,13 @@ export function App() {
         {dragHostId && (() => { const dragged = hosts.find((host) => host.id === dragHostId); return dragged && folderOf(dragged) ? <li className="rd-drop-hint">여기에 놓으면 폴더에서 꺼냅니다</li> : null; })()}
         {visibleHosts.length === 0 && catalogState === 'ready' && <li className="rd-host-empty">{searching ? '검색 결과가 없습니다.' : '표시할 호스트가 없습니다.'}</li>}</ul>{archivedCount > 0 && <button className="rd-archive-toggle" aria-pressed={showArchived} onClick={() => setShowArchived((value) => !value)}>{archiveToggleLabel(archivedCount, showArchived)}</button>}</aside>
       <section className="rd-stage" aria-label="원격 작업 공간" aria-hidden={drawerOpen && layout !== 'desktop' || undefined}><div className="rd-session-tabs" role="tablist" aria-label="서버 세션"><button ref={drawerButtonRef} className="rd-drawer-toggle icon" aria-label={(layout === 'desktop' ? !sidebarHidden : drawerOpen) ? '호스트 목록 닫기' : '호스트 목록 열기'} aria-controls="rd-host-drawer" aria-expanded={layout === 'desktop' ? !sidebarHidden : drawerOpen} onClick={toggleSidebar}><IconMenu size={16} /></button>{tabs.tabs.map((tab, index) => <div className="rd-session-tab" key={tab.id} data-active={tabs.activeTabId === tab.id} data-status={tabStatus[tab.id] ?? 'idle'} onAuxClick={(event) => { if (event.button === 1) { event.preventDefault(); requestCloseTab(tab.id); } }}><button id={`${tab.id}-tab`} role="tab" aria-controls={`${tab.id}-panel`} aria-selected={tabs.activeTabId === tab.id} tabIndex={tabs.activeTabId === tab.id ? 0 : -1} onKeyDown={(event) => tabKeyDown(event, index)} onClick={() => activateTab(tab.id)}><span className={`rd-tab-led rd-tab-led--${tabStatus[tab.id] ?? 'idle'}`} aria-hidden="true" />{tab.label}</button><button className="close" aria-label={`${tab.label} 닫기`} onClick={() => requestCloseTab(tab.id)}><IconClose size={14} /></button></div>)}<button type="button" className="rd-quick-btn" aria-label="빠른 연결" title="빠른 연결" onClick={() => setQuickOpen(true)}><IconBolt size={14} /><span className="rd-quick-btn-label">빠른 연결</span><kbd className="rd-quick-kbd">{quickHint}</kbd></button><span className="rd-tabs-hint">호스트를 누르면 열기 · + 추가 탭</span></div>
-        <div className="rd-workspace-stack">{tabs.tabs.length === 0 && <div className="rd-welcome"><div className="rd-welcome-icon"><IconTerminal size={26} /></div><h1>{welcome.title}</h1><p>{welcome.body}</p>{catalogState === 'ready' && welcomeHosts.length > 0 && <ul className="rd-welcome-hosts" aria-label="최근 사용한 호스트">{welcomeHosts.map((host) => { const led = hostLedStatus(liveByHost.get(host.id)?.status, hostReach[host.id]); const folder = folderOf(host); return <li key={host.id}><button className="rd-host-card" onClick={() => openHost(host)}><span className={`rd-host-led rd-host-led--${led}`} role="img" aria-label={hostLedLabel(led, hostReach[host.id])} /><span className="rd-host-card-copy"><strong>{host.name}</strong><small>{host.username}@{host.hostname}:{host.port}</small></span>{folder && <span className="rd-chip">{folder}</span>}</button></li>; })}</ul>}<div className="rd-welcome-actions">{welcome.action && <button className={welcomeHosts.length > 0 ? '' : 'primary'} onClick={() => setModalHost(null)}>{welcome.action}</button>}{catalogState === 'ready' && hosts.length > 0 && <button onClick={() => setQuickOpen(true)}><IconBolt size={14} /> 모든 호스트 검색 <kbd className="rd-quick-kbd">{quickHint}</kbd></button>}{catalogState === 'error' && <button className="primary" onClick={() => void refreshCatalog()}>다시 시도</button>}</div></div>}{client && tabs.tabs.map((tab) => { const host = hosts.find((item) => item.id === tab.hostId); return host ? <WorkspacePane key={tab.id} tab={tab} host={host} client={client} active={tabs.activeTabId === tab.id} onStatus={reportTabStatus} onSessionId={reportSessionId} fontSize={fontSize} onFontStep={stepFont} containerWidth={layout === 'desktop' ? Math.max(0, rootWidth - (sidebarHidden ? 0 : HOST_LIST_WIDTH)) : rootWidth} isMobile={layout === 'mobile'} /> : null; })}</div>
+        <div className="rd-workspace-stack">{tabs.tabs.length === 0 && <div className="rd-welcome"><div className="rd-welcome-icon"><IconTerminal size={26} /></div><h1>{welcome.title}</h1><p>{welcome.body}</p>{catalogState === 'ready' && <ResumeSessions items={resumables} now={now} busyId={resumeBusyId} onResume={resumeSession} onClose={setCloseSessionTarget} />}{catalogState === 'ready' && welcomeHosts.length > 0 && <ul className="rd-welcome-hosts" aria-label="최근 사용한 호스트">{welcomeHosts.map((host) => { const led = hostLedStatus(liveByHost.get(host.id)?.status, hostReach[host.id]); const folder = folderOf(host); const seen = history[host.id]; return <li key={host.id}><button className="rd-host-card" onClick={() => openHost(host)}><span className={`rd-host-led rd-host-led--${led}`} role="img" aria-label={hostLedLabel(led, hostReach[host.id])} /><span className="rd-host-card-copy"><strong>{host.name}</strong><small>{host.username}@{host.hostname}:{host.port}</small>{seen && <small className="rd-host-card-meta" data-tone={seen.lastFailed ? 'error' : undefined}>{seen.lastFailed ? `최근 연결 실패 · ${relativeTimeKo(seen.lastAt, now)}` : `마지막 연결 ${relativeTimeKo(seen.lastAt, now)}`}</small>}</span>{folder && <span className="rd-chip">{folder}</span>}</button></li>; })}</ul>}<div className="rd-welcome-actions">{welcome.action && <button className={welcomeHosts.length > 0 ? '' : 'primary'} onClick={() => setModalHost(null)}>{welcome.action}</button>}{catalogState === 'ready' && hosts.length > 0 && <button onClick={() => setQuickOpen(true)}><IconBolt size={14} /> 모든 호스트 검색 <kbd className="rd-quick-kbd">{quickHint}</kbd></button>}{catalogState === 'error' && <button className="primary" onClick={() => void refreshCatalog()}>다시 시도</button>}</div></div>}{client && tabs.tabs.map((tab) => { const host = hosts.find((item) => item.id === tab.hostId); return host ? <WorkspacePane key={tab.id} tab={tab} host={host} client={client} active={tabs.activeTabId === tab.id} onStatus={reportTabStatus} onSessionId={reportSessionId} fontSize={fontSize} onFontStep={stepFont} containerWidth={layout === 'desktop' ? Math.max(0, rootWidth - (sidebarHidden ? 0 : HOST_LIST_WIDTH)) : rootWidth} isMobile={layout === 'mobile'} /> : null; })}</div>
       </section></main>
     {folderRename && <Dialog small label="폴더 이름 변경" onCancel={() => setFolderRename(null)}><form onSubmit={(event) => { event.preventDefault(); void submitFolderRename(); }}><label>폴더 이름<input aria-label="폴더 이름" value={folderRename.value} maxLength={40} onChange={(event) => setFolderRename((current) => current ? { ...current, value: event.target.value } : current)} /></label><p className="rd-form-note">같은 이름의 폴더가 이미 있으면 하나로 합쳐집니다.</p><div className="rd-modal-actions"><button type="button" onClick={() => setFolderRename(null)}>취소</button><button className="primary" type="submit" disabled={!normalizeFolderName(folderRename.value)}>변경</button></div></form></Dialog>}
     {closeConfirm && <Dialog small label="세션 종료 확인" onCancel={() => setCloseConfirm(null)}><p><strong>{closeConfirm.label}</strong> 탭을 닫으면 연결된 SSH 세션이 종료되고, 실행 중인 작업도 함께 끝납니다.</p><div className="rd-modal-actions"><button onClick={() => setCloseConfirm(null)}>취소</button><button className="danger" onClick={() => { const index = tabs.tabs.findIndex((item) => item.id === closeConfirm.tabId); setCloseConfirm(null); if (index >= 0) closeTab(closeConfirm.tabId, index); }}>세션 종료</button></div></Dialog>}
     {deleteHostTarget && <Dialog small label="호스트 삭제 확인" onCancel={() => setDeleteHostTarget(null)}><p><strong>{deleteHostTarget.name}</strong> ({deleteHostTarget.username}@{deleteHostTarget.hostname}:{deleteHostTarget.port}) 호스트를 삭제할까요?</p><p className="rd-form-note">{hostDeleteNote(tabs.tabs.filter((tab) => tab.hostId === deleteHostTarget.id).length)}</p><div className="rd-modal-actions"><button onClick={() => setDeleteHostTarget(null)}>취소</button><button className="danger" onClick={() => void confirmDeleteHost()}>삭제</button></div></Dialog>}
+    {closeSessionTarget && <Dialog small label="세션 종료 확인" onCancel={() => setCloseSessionTarget(null)}><p><strong>{closeSessionTarget.host.name}</strong> 세션을 종료하면 서버에서 실행 중인 작업도 함께 끝납니다.</p><div className="rd-modal-actions"><button onClick={() => setCloseSessionTarget(null)}>취소</button><button className="danger" onClick={() => void confirmCloseServerSession()}>종료</button></div></Dialog>}
     {modalHost !== undefined && <HostModal key={modalHost?.id ?? 'new'} host={modalHost} credentials={credentials} folders={allFolders} busy={modalBusy} error={modalError} onCancel={() => setModalHost(undefined)} onSave={saveHost} onDelete={() => { if (!modalHost) return; setDeleteHostTarget(modalHost); setModalHost(undefined); }} />}
-    {quickOpen && <QuickConnect hosts={hosts} recent={recent} statusOf={ledStatusOf} isArchived={isArchivedHost} onClose={() => setQuickOpen(false)} onSelect={selectHost} onOpenNew={openHost} onAddHost={() => { setQuickOpen(false); setModalError(''); setModalHost(null); }} />}
+    {quickOpen && <QuickConnect hosts={hosts} recent={mergedRecent} statusOf={ledStatusOf} isArchived={isArchivedHost} onClose={() => setQuickOpen(false)} onSelect={selectHost} onOpenNew={openHost} onAddHost={() => { setQuickOpen(false); setModalError(''); setModalHost(null); }} />}
   </div>;
 }
