@@ -5,8 +5,8 @@ vi.mock('@xterm/xterm', () => ({ Terminal: class {} }));
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class {} }));
 
 const hosts: Host[] = [
-  { id: 'k6', name: 'K6', hostname: '10.0.0.6', port: 22, username: 'operator', credentialId: null, tags: ['compute'], hostKeyFingerprint: null, hostKeyTrusted: false, createdAt: '', updatedAt: '' },
-  { id: 'wtr', name: 'WTR Pro', hostname: 'wtr.internal', port: 2201, username: 'admin', credentialId: null, tags: ['storage'], hostKeyFingerprint: 'SHA256:x', hostKeyTrusted: true, createdAt: '', updatedAt: '' },
+  { id: 'k6', name: 'K6', hostname: '10.0.0.6', port: 22, username: 'operator', protocol: 'ssh', options: {}, credentialId: null, tags: ['compute'], hostKeyFingerprint: null, hostKeyTrusted: false, createdAt: '', updatedAt: '' },
+  { id: 'wtr', name: 'WTR Pro', hostname: 'wtr.internal', port: 2201, username: 'admin', protocol: 'ssh', options: {}, credentialId: null, tags: ['storage'], hostKeyFingerprint: 'SHA256:x', hostKeyTrusted: true, createdAt: '', updatedAt: '' },
 ];
 
 describe('host sidebar search', () => {

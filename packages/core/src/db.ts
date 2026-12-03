@@ -25,6 +25,8 @@ export function runMigrations(db: Database.Database): void {
       hostname TEXT NOT NULL,
       port INTEGER NOT NULL DEFAULT 22,
       user TEXT NOT NULL,
+      protocol TEXT NOT NULL DEFAULT 'ssh',
+      options TEXT NOT NULL DEFAULT '{}',
       host_key_fingerprint TEXT,
       host_key_trusted INTEGER NOT NULL DEFAULT 0,
       credential_id TEXT REFERENCES credentials(id),
@@ -92,6 +94,22 @@ export function runMigrations(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_events_session_time ON audit_logs(session_id, created_at);
   `);
   migrateNullableSessionOwnership(db);
+  migrateHostProtocol(db);
+}
+
+/**
+ * Slice: remote-desktop hosts. Older databases have a hosts table without the
+ * `protocol` / `options` columns; add them in place. Existing rows become
+ * 'ssh' / '{}' via the column defaults, so every legacy host stays an SSH host.
+ */
+function migrateHostProtocol(db: Database.Database): void {
+  const columns = tableColumns(db, 'hosts').map((column) => column.name);
+  if (!columns.includes('protocol')) {
+    db.exec("ALTER TABLE hosts ADD COLUMN protocol TEXT NOT NULL DEFAULT 'ssh'");
+  }
+  if (!columns.includes('options')) {
+    db.exec("ALTER TABLE hosts ADD COLUMN options TEXT NOT NULL DEFAULT '{}'");
+  }
 }
 
 function tableColumns(db: Database.Database, table: string): Array<{ name: string; notnull: number }> {

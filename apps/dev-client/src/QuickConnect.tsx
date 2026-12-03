@@ -72,6 +72,7 @@ export function QuickConnect({ hosts, recent, statusOf, isArchived, onClose, onS
             <span className={`rd-host-led rd-host-led--${status}`} role="img" aria-label={hostLedLabel(status)} />
             <span className="rd-quick-name">{host.name}</span>
             <span className="rd-quick-addr">{host.username}@{host.hostname}:{host.port}</span>
+            {host.protocol !== 'ssh' && <span className="rd-chip">{host.protocol === 'rdp' ? 'RDP' : 'VNC'}</span>}
             {folder && <span className="rd-chip">{folder}</span>}
           </li>;
         })}

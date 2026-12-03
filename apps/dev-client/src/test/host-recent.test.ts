@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Host } from '@remotedeck/types';
 import { loadRecent, saveRecent, touchRecent, welcomeRecentHosts } from '../host-recent.js';
 
-const host = (id: string, name = id): Host => ({ id, name, hostname: `${id}.lan`, port: 22, username: 'u', credentialId: null, tags: [], hostKeyFingerprint: null, hostKeyTrusted: true, createdAt: '', updatedAt: '' });
+const host = (id: string, name = id): Host => ({ id, name, hostname: `${id}.lan`, port: 22, username: 'u', protocol: 'ssh', options: {}, credentialId: null, tags: [], hostKeyFingerprint: null, hostKeyTrusted: true, createdAt: '', updatedAt: '' });
 
 describe('recent hosts', () => {
   beforeEach(() => {

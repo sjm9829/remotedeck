@@ -15,6 +15,24 @@ export type CredentialType = 'key' | 'agent' | 'password';
 export type AttachmentDirection = 'upload' | 'download';
 export type ViewerRole = 'writer' | 'viewer';
 
+/** Connection protocol of a host: shell (ssh) or remote desktop (rdp/vnc via guacd). */
+export type HostProtocol = 'ssh' | 'rdp' | 'vnc';
+
+/**
+ * Remote-desktop (RDP/VNC) host options. Only these keys are accepted by the
+ * REST API; anything else is rejected with bad_request.
+ */
+export interface DesktopOptions {
+  /** Windows/RDP domain (sent to guacd as `domain`). */
+  domain?: string;
+  /** RDP security mode negotiated with guacd (`any` | `nla` | `tls` | `rdp`). */
+  security?: 'any' | 'nla' | 'tls' | 'rdp';
+  /** RDP only: ignore the server TLS certificate (guacd `ignore-cert`). */
+  ignoreCert?: boolean;
+  /** Bidirectional text clipboard via guacd copy/paste (default true). */
+  clipboard?: boolean;
+}
+
 export interface Host {
   id: string;
   name: string;
@@ -22,6 +40,10 @@ export interface Host {
   port: number;
   /** Login name returned by the server's persisted host record. */
   username: string;
+  /** Connection protocol; existing hosts default to 'ssh'. */
+  protocol: HostProtocol;
+  /** Desktop options (rdp/vnc only); parsed from the stored JSON, `{}` on invalid. */
+  options: DesktopOptions;
   hostKeyFingerprint: string | null;
   hostKeyTrusted: boolean;
   credentialId: string | null;

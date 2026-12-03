@@ -26,6 +26,13 @@ export interface ResolvedConfig {
    * instead of being dropped. Sourced from REMOTEDECK_AUTO_RECONNECT; unset => true.
    */
   autoReconnect: boolean;
+  /**
+   * guacd (Apache Guacamole daemon) TCP endpoint used for remote-desktop
+   * (rdp/vnc) sessions. REMOTEDECK_GUACD_HOST must be an IP literal
+   * (default loopback); REMOTEDECK_GUACD_PORT an integer 1-65535 (default
+   * 4822). Invalid values refuse to start (fail closed), like the listen host.
+   */
+  guacd: { host: string; port: number };
 }
 
 export const MIN_API_TOKEN_LENGTH = 32;
@@ -38,6 +45,12 @@ export const DEFAULT_IDLE_TIMEOUT_MS = 300_000;
 
 /** Auto-reconnect on restart is enabled by default; REMOTEDECK_AUTO_RECONNECT can disable it. */
 export const DEFAULT_AUTO_RECONNECT = true;
+
+/** Default guacd address: loopback only (core-server is the only guacd client). */
+export const DEFAULT_GUACD_HOST = '127.0.0.1';
+
+/** Default guacd port (the guacd daemon's standard listen port). */
+export const DEFAULT_GUACD_PORT = 4822;
 
 const MASTER_KEY_RE = /^[0-9a-f]{64}$/i;
 
@@ -93,6 +106,39 @@ function resolveAutoReconnect(raw: string | undefined): boolean {
   );
 }
 
+/**
+ * Resolve the guacd host. Empty/unset => loopback default. Any non-empty value
+ * must be a valid IPv4/IPv6 literal (same rule as the listen host); otherwise
+ * fail closed so the guacd target is always deterministic.
+ */
+function resolveGuacdHost(raw: string | undefined): string {
+  const value = (raw ?? '').trim();
+  if (value === '') return DEFAULT_GUACD_HOST;
+  if (isIP(value) === 0) {
+    throw new Error(
+      'REMOTEDECK_GUACD_HOST must be a valid IPv4/IPv6 address literal ' +
+      '(e.g. 127.0.0.1 for a localhost-only guacd container). Refusing to start (fail closed).'
+    );
+  }
+  return value;
+}
+
+/**
+ * Resolve the guacd port from REMOTEDECK_GUACD_PORT. Unset/empty => 4822.
+ * Any other value must be an integer 1-65535; otherwise fail closed.
+ */
+function resolveGuacdPort(raw: string | undefined): number {
+  const value = (raw ?? '').trim();
+  if (value === '') return DEFAULT_GUACD_PORT;
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(
+      'REMOTEDECK_GUACD_PORT must be an integer between 1 and 65535. Refusing to start (fail closed).'
+    );
+  }
+  return port;
+}
+
 export function resolveConfig(env: NodeJS.ProcessEnv = process.env): ResolvedConfig {
   const masterKey = (env.REMOTEDECK_MASTER_KEY ?? '').trim();
   if (!MASTER_KEY_RE.test(masterKey)) {
@@ -125,5 +171,9 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): ResolvedCon
     allowedOrigins,
     idleTimeoutMs: resolveIdleTimeoutMs(env.REMOTEDECK_IDLE_TIMEOUT),
     autoReconnect: resolveAutoReconnect(env.REMOTEDECK_AUTO_RECONNECT),
+    guacd: {
+      host: resolveGuacdHost(env.REMOTEDECK_GUACD_HOST),
+      port: resolveGuacdPort(env.REMOTEDECK_GUACD_PORT),
+    },
   };
 }

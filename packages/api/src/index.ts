@@ -1,7 +1,7 @@
-import type { Host, Credential, SshSession, SshConnection, ShellSession, SessionAttachment, SessionState } from '@remotedeck/types';
+import type { Host, Credential, SshSession, SshConnection, ShellSession, SessionAttachment, SessionState, HostProtocol, DesktopOptions } from '@remotedeck/types';
 
 // Re-export types for convenience
-export type { Host, Credential, SshSession, SshConnection, ShellSession, SessionAttachment, SessionState };
+export type { Host, Credential, SshSession, SshConnection, ShellSession, SessionAttachment, SessionState, HostProtocol, DesktopOptions };
 
 // API response wrappers
 export interface ApiResponse<T> {
@@ -42,6 +42,10 @@ export interface CreateHostRequest {
   hostname: string;
   port?: number;
   user: string;
+  /** Connection protocol; defaults to 'ssh' server-side. */
+  protocol?: HostProtocol;
+  /** Remote-desktop options (rdp/vnc only). */
+  options?: DesktopOptions;
   credentialId?: string | null;
   tags?: string[];
 }
@@ -51,6 +55,8 @@ export interface UpdateHostRequest {
   hostname?: string;
   port?: number;
   user?: string;
+  protocol?: HostProtocol;
+  options?: DesktopOptions;
   credentialId?: string | null;
   tags?: string[];
 }
@@ -104,3 +110,34 @@ export type CreateSessionResponse =
 export interface WsTicketResponse {
   data: { ticket: string; sessionId: string; role: 'writer' | 'viewer'; expiresAt: string };
 }
+
+// ---- Desktop (rdp/vnc) sessions ---------------------------------------------
+
+/** POST /api/desktop/sessions request body. */
+export interface CreateDesktopSessionRequest {
+  hostId: string;
+  /** Canvas size in pixels; integer 200-8192. */
+  width: number;
+  height: number;
+  /** Dots per inch; integer 48-384, defaults to 96. */
+  dpi?: number;
+}
+
+/** In-memory desktop session as returned by the REST endpoints (no secrets). */
+export interface DesktopSessionDto {
+  id: string;
+  hostId: string;
+  protocol: HostProtocol;
+  width: number;
+  height: number;
+  dpi: number;
+  createdAt: string;
+  state: 'pending' | 'connecting' | 'open' | 'closed';
+}
+
+export interface CreateDesktopSessionResponse {
+  data: Pick<DesktopSessionDto, 'id' | 'hostId' | 'protocol' | 'state'>;
+}
+
+/** POST /api/desktop/sessions/:id/ws-ticket — identical shape to the SSH ticket. */
+export type DesktopWsTicketResponse = WsTicketResponse;

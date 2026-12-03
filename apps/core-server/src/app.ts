@@ -11,6 +11,8 @@ import type { SshTransport } from '@remotedeck/core/session/transport';
 import type { ResolvedConfig } from './config.js';
 import { registerRoutes } from './routes.js';
 import { attachWebSocketServer as attachWs } from './ws.js';
+import { DesktopSessionManager, type GuacdConnect } from './desktop/desktop-manager.js';
+import { attachDesktopWebSocketServer as attachDesktopWs } from './desktop/ws-desktop.js';
 import { constantTimeTokenEquals, extractBearer } from './auth.js';
 import { createLivenessChecker } from './liveness.js';
 import { createSessionMetrics } from './metrics.js';
@@ -29,6 +31,10 @@ export interface AppDeps {
   ticketStore?: TicketStore;
   /** Transport used for host liveness probes; defaults to a real one with a short timeout. */
   livenessTransport?: SshTransport;
+  /** Desktop (rdp/vnc) session manager; defaults to one wired to config.guacd. */
+  desktopManager?: DesktopSessionManager;
+  /** Injectable guacd TCP connect factory (tests point it at a fake guacd). */
+  guacdConnect?: GuacdConnect;
 }
 export interface AppHandle {
   app: FastifyInstance;
@@ -37,7 +43,9 @@ export interface AppHandle {
   ticketStore: TicketStore;
   store: Store;
   transport: SshTransport;
+  desktopManager: DesktopSessionManager;
   attachWebSocketServer: () => import('ws').WebSocketServer;
+  attachDesktopWebSocketServer: () => import('ws').WebSocketServer;
 }
 
 const CODE_STATUS: Record<string, number> = {
@@ -49,7 +57,8 @@ const CODE_STATUS: Record<string, number> = {
   session_closed: 409, session_not_found: 404,
   sftp_connect_failed: 502, fingerprint_mismatch: 409, unreachable: 502,
   auth_failed: 502, timeout: 502, subsystem_failed: 502, not_supported: 400,
-  host_not_found: 404, invalid_credential: 400,
+  host_not_found: 404, invalid_credential: 400, upstream_unavailable: 502,
+  desktop_session_not_found: 404,
 };
 
 export function createApp(deps: AppDeps, opts: { logger?: boolean; idleTimeoutMs?: number; autoReconnect?: boolean } = {}): AppHandle {
@@ -57,6 +66,7 @@ export function createApp(deps: AppDeps, opts: { logger?: boolean; idleTimeoutMs
   const manager = deps.manager ?? new SessionManager({ store, transport: deps.transport, idleTimeoutMs: opts.idleTimeoutMs, autoReconnect: opts.autoReconnect });
   const sftpManager = deps.sftpManager ?? new SftpSessionManager({ store, transport: deps.sftpTransport, idleTimeoutMs: opts.idleTimeoutMs, autoReconnect: opts.autoReconnect });
   const ticketStore = deps.ticketStore ?? new TicketStore();
+  const desktopManager = deps.desktopManager ?? new DesktopSessionManager({ store, guacd: config.guacd, guacdConnect: deps.guacdConnect });
 
   const app = Fastify({ logger: opts.logger ?? false });
   app.register(cors, { origin: config.allowedOrigins, credentials: true });
@@ -80,10 +90,11 @@ export function createApp(deps: AppDeps, opts: { logger?: boolean; idleTimeoutMs
 
   app.get(HEALTH_PATH, async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
   const livenessTransport = deps.livenessTransport ?? new Ssh2Transport({ readyTimeoutMs: 3_000 });
-  registerRoutes(app, { store, manager, sftpManager, ticketStore, startTime: Date.now(), version: VERSION, checkHost: createLivenessChecker(livenessTransport), sessionMetrics: createSessionMetrics((id) => manager.getShell(id)) });
-  registerSftpRoutes(app, { sftpManager });
+  registerRoutes(app, { store, manager, sftpManager, ticketStore, startTime: Date.now(), version: VERSION, checkHost: createLivenessChecker(livenessTransport), sessionMetrics: createSessionMetrics((id) => manager.getShell(id)), desktopManager });
+  registerSftpRoutes(app, { sftpManager, store });
 
   const attachWebSocketServer = attachWs(app, { manager, ticketStore });
+  const attachDesktopWebSocketServer = attachDesktopWs(app, { ticketStore, desktopManager });
 
-  return { app, manager, sftpManager, ticketStore, store, transport: deps.transport, attachWebSocketServer };
+  return { app, manager, sftpManager, ticketStore, store, transport: deps.transport, desktopManager, attachWebSocketServer, attachDesktopWebSocketServer };
 }

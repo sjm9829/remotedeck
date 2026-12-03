@@ -18,8 +18,10 @@ import type { WsMessage } from '@remotedeck/protocol';
 import type { Credential, Host, HostMetrics, SshSession } from '@remotedeck/types';
 import type {
   CreateCredentialRequest,
+  CreateDesktopSessionRequest,
   CreateHostRequest,
   CreateSessionResponse,
+  DesktopSessionDto,
   UpdateCredentialRequest,
   UpdateHostRequest,
   WsTicketResponse,
@@ -71,9 +73,10 @@ export function buildWsUrl(
   config: Pick<ClientConfig, 'baseUrl' | 'mode' | 'pageOrigin'>,
   sessionId: string,
   loc?: { protocol: string; host: string },
+  pathPrefix = '/ws/sessions/',
 ): string {
   const base = config.baseUrl.replace(/\/+$/, '');
-  const path = `${base}/ws/sessions/${sessionId}`;
+  const path = `${base}${pathPrefix}${sessionId}`;
 
   if (config.mode === 'same-origin') {
     let origin = config.pageOrigin;
@@ -88,7 +91,16 @@ export function buildWsUrl(
   }
 
   // 'direct' mode: convert http/https to ws/wss
-  return config.baseUrl.replace(/\/+$/, '').replace(/^http/, 'ws') + `/ws/sessions/${sessionId}`;
+  return config.baseUrl.replace(/\/+$/, '').replace(/^http/, 'ws') + `${pathPrefix}${sessionId}`;
+}
+
+/** Desktop WS URL — same derivation as buildWsUrl, on /ws/desktop/<id>. */
+export function buildDesktopWsUrl(
+  config: Pick<ClientConfig, 'baseUrl' | 'mode' | 'pageOrigin'>,
+  sessionId: string,
+  loc?: { protocol: string; host: string },
+): string {
+  return buildWsUrl(config, sessionId, loc, '/ws/desktop/');
 }
 
 // ── Internal helpers ────────────────────────────────────────────────────────
@@ -278,6 +290,34 @@ export class RemoteDeckClient {
    */
   async sessionMetrics(sessionId: string): Promise<HostMetrics | null> {
     return (await j(await fetch(this.restUrl(`/api/sessions/${sessionId}/metrics`), { headers: this.headers(), ...this.fetchOpts() }))).data;
+  }
+
+  // ---- Desktop (rdp/vnc) sessions --------------------------------------------
+
+  async createDesktopSession(b: CreateDesktopSessionRequest): Promise<DesktopSessionDto> {
+    return (await j(await fetch(this.restUrl('/api/desktop/sessions'), { method: 'POST', headers: this.headers(true), body: JSON.stringify(b), ...this.fetchOpts() }))).data;
+  }
+
+  async listDesktopSessions(): Promise<DesktopSessionDto[]> {
+    return (await j(await fetch(this.restUrl('/api/desktop/sessions'), { headers: this.headers(), ...this.fetchOpts() }))).data;
+  }
+
+  async desktopWsTicket(sessionId: string): Promise<WsTicketResponse['data']> {
+    return (await j(await fetch(this.restUrl(`/api/desktop/sessions/${sessionId}/ws-ticket`), { method: 'POST', headers: this.headers(true), body: JSON.stringify({ role: 'writer' }), ...this.fetchOpts() }))).data;
+  }
+
+  async closeDesktopSession(id: string): Promise<void> {
+    await j(await fetch(this.restUrl(`/api/desktop/sessions/${id}`), { method: 'DELETE', headers: this.headers(), ...this.fetchOpts() }));
+  }
+
+  /** Desktop WS URL for a session (direct/same-origin, path /ws/desktop/<id>). */
+  desktopWsUrl(sessionId: string): string {
+    return buildDesktopWsUrl({ baseUrl: this.baseUrl, mode: this.mode, pageOrigin: this.pageOrigin }, sessionId);
+  }
+
+  /** Open a desktop WebSocket using a single-use ticket via the negotiated subprotocol. */
+  connectDesktop(sessionId: string, ticket: string): WebSocket {
+    return new WebSocket(this.desktopWsUrl(sessionId), [WS_SUBPROTOCOL_PREFIX + ticket]);
   }
 
   // ---- SFTP sessions + file operations ----------------------------------------

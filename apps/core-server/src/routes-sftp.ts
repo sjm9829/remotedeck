@@ -4,6 +4,7 @@
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { SftpSessionManager } from '@remotedeck/core/session/sftp-manager';
+import type { Store } from '@remotedeck/core/store';
 
 function httpError(message: string, code: string, status: number): any {
   const e: any = new Error(message);
@@ -12,13 +13,17 @@ function httpError(message: string, code: string, status: number): any {
   return e;
 }
 
-export function registerSftpRoutes(app: FastifyInstance, deps: { sftpManager: SftpSessionManager }): void {
-  const { sftpManager } = deps;
+export function registerSftpRoutes(app: FastifyInstance, deps: { sftpManager: SftpSessionManager; store: Store }): void {
+  const { sftpManager, store } = deps;
 
   app.post('/api/sftp/sessions', async (req, reply) => {
     const body = (req.body ?? {}) as { hostId?: string; credentialId?: string | null; rootPath?: string };
     if (!body.hostId) throw httpError('hostId is required', 'bad_request', 400);
     if (!body.rootPath || typeof body.rootPath !== 'string') throw httpError('rootPath is required', 'bad_request', 400);
+    // SFTP is SSH-only: desktop hosts connect through /api/desktop/sessions.
+    const host = store.getHost(body.hostId);
+    if (!host) throw httpError('host not found', 'not_found', 404);
+    if (host.protocol !== 'ssh') throw httpError('host protocol is not ssh', 'bad_request', 400);
     const { session, requiresTrust, fingerprint } = await sftpManager.create({ hostId: body.hostId, credentialId: body.credentialId ?? null, rootPath: body.rootPath });
     if (requiresTrust) return reply.code(202).send({ session, requiresTrust: true, fingerprint });
     return reply.code(201).send({ session, requiresTrust: false });

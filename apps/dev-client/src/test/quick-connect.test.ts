@@ -5,6 +5,7 @@ import { isQuickConnectShortcut, prefersCommandKey, quickConnectKeyHint, rankQui
 function host(overrides: Partial<Host> & Pick<Host, 'id' | 'name'>): Host {
   return {
     hostname: 'example.test', port: 22, username: 'op', hostKeyFingerprint: null,
+    protocol: 'ssh', options: {},
     hostKeyTrusted: true, credentialId: null, tags: [], createdAt: '', updatedAt: '',
     ...overrides,
   };

@@ -1,15 +1,16 @@
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import { encrypt, decrypt, serializePayload, deserializePayload } from './crypto.js';
-import type { Store, HostRow, CredentialRow, SessionRow, NewHost, NewCredential, CredentialType, SessionState, SftpSession, SftpSessionRecordInput } from './store.js';
+import type { Store, HostRow, CredentialRow, SessionRow, NewHost, NewCredential, CredentialType, SessionState, SftpSession, SftpSessionRecordInput, HostProtocol, DesktopOptions } from './store.js';
 
-interface HostDbRow { id: string; name: string; hostname: string; port: number; user: string; host_key_fingerprint: string | null; host_key_trusted: number; credential_id: string | null; tags: string | null; created_at: string; updated_at: string; }
+interface HostDbRow { id: string; name: string; hostname: string; port: number; user: string; protocol: string | null; options: string | null; host_key_fingerprint: string | null; host_key_trusted: number; credential_id: string | null; tags: string | null; created_at: string; updated_at: string; }
 interface CredDbRow { id: string; name: string; type: CredentialType; secret_encrypted: Buffer | null; key_path: string | null; created_at: string; updated_at: string; }
 interface SessionDbRow { id: string; connection_id: string; writer_id: string | null; status: string; closed_at: string | null; host_id: string | null; credential_id: string | null; created_at: string; updated_at: string; }
 
 function now(): string { return new Date().toISOString(); }
 function mapHost(r: HostDbRow): HostRow {
   return { id: r.id, name: r.name, hostname: r.hostname, port: r.port, username: r.user,
+    protocol: (r.protocol ?? 'ssh') as HostProtocol, options: parseOptions(r.options),
     credentialId: r.credential_id, hostKeyFingerprint: r.host_key_fingerprint,
     hostKeyTrusted: !!r.host_key_trusted, tags: parseTags(r.tags), createdAt: r.created_at, updatedAt: r.updated_at };
 }
@@ -17,14 +18,19 @@ function mapCred(r: CredDbRow): CredentialRow {
   return { id: r.id, name: r.name, type: r.type, keyPath: r.key_path, hasSecret: !!r.secret_encrypted, createdAt: r.created_at, updatedAt: r.updated_at };
 }
 function parseTags(t: string | null): string[] { if (!t) return []; try { const v = JSON.parse(t); return Array.isArray(v) ? v : []; } catch { return []; } }
+/** Invalid or non-object desktop options JSON reads as {} (fail open to defaults). */
+function parseOptions(t: string | null): DesktopOptions {
+  if (!t) return {};
+  try { const v = JSON.parse(t); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
+}
 
 export class SqliteStore implements Store {
   constructor(private readonly db: Database.Database, private readonly masterKey: string) {}
 
   createHost(h: NewHost): HostRow {
     const id = randomUUID(); const ts = now();
-    this.db.prepare('INSERT INTO hosts (id, name, hostname, port, user, credential_id, host_key_fingerprint, host_key_trusted, tags, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-      .run(id, h.name, h.hostname, h.port, h.username, h.credentialId, h.hostKeyFingerprint, h.hostKeyTrusted ? 1 : 0, JSON.stringify(h.tags), ts, ts);
+    this.db.prepare('INSERT INTO hosts (id, name, hostname, port, user, protocol, options, credential_id, host_key_fingerprint, host_key_trusted, tags, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(id, h.name, h.hostname, h.port, h.username, h.protocol ?? 'ssh', JSON.stringify(h.options ?? {}), h.credentialId, h.hostKeyFingerprint, h.hostKeyTrusted ? 1 : 0, JSON.stringify(h.tags), ts, ts);
     return this.getHost(id)!;
   }
   listHosts(): HostRow[] { return (this.db.prepare('SELECT * FROM hosts ORDER BY created_at DESC').all() as HostDbRow[]).map(mapHost); }
@@ -32,8 +38,8 @@ export class SqliteStore implements Store {
   updateHost(id: string, f: Partial<NewHost> & { hostKeyFingerprint?: string | null; hostKeyTrusted?: boolean }): HostRow | null {
     const cur = this.getHost(id); if (!cur) return null;
     const merged = { ...cur, ...f };
-    this.db.prepare('UPDATE hosts SET name=?, hostname=?, port=?, user=?, credential_id=?, host_key_fingerprint=?, host_key_trusted=?, tags=?, updated_at=? WHERE id=?')
-      .run(merged.name, merged.hostname, merged.port, merged.username, merged.credentialId, merged.hostKeyFingerprint, merged.hostKeyTrusted ? 1 : 0, JSON.stringify(merged.tags), now(), id);
+    this.db.prepare('UPDATE hosts SET name=?, hostname=?, port=?, user=?, protocol=?, options=?, credential_id=?, host_key_fingerprint=?, host_key_trusted=?, tags=?, updated_at=? WHERE id=?')
+      .run(merged.name, merged.hostname, merged.port, merged.username, merged.protocol, JSON.stringify(merged.options ?? {}), merged.credentialId, merged.hostKeyFingerprint, merged.hostKeyTrusted ? 1 : 0, JSON.stringify(merged.tags), now(), id);
     return this.getHost(id);
   }
   /** Delete the host together with its session history.

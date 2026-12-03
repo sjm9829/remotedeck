@@ -1,6 +1,13 @@
 # RemoteDeck — Windows RDP 설계안 (초안)
 
-상태: 설계 초안, 구현 전. 작성일 2026-11-12.
+상태: 1차 구현 완료(브랜치 feat/desktop-remote, 2026-12-04) — RDP와 VNC 모두 지원. 실제 guacd·실기기 확인 전. 작성일 2026-11-12.
+
+구현 메모(설계와 다른 점)
+- VNC(`protocol: 'vnc'`, 기본 포트 5900)를 함께 넣었다. Mac 화면 공유·Linux VNC 서버용.
+- 같은 호스트에 새 데스크톱 세션을 만들면 409 대신 기존 세션을 닫고 새로 연다(새로고침·재접속이 막히지 않게).
+- guacd 주소는 `REMOTEDECK_GUACD_HOST`/`REMOTEDECK_GUACD_PORT`(기본 127.0.0.1:4822). guacd는 core-server와 같은 호스트에서 떠야 한다.
+- 브라우저 터널은 라이브러리 WebSocketTunnel 대신 `apps/dev-client/src/desktop-tunnel.ts`(서브프로토콜 티켓 방식). 서버는 완성된 명령만 묶어서 보내고, 클라이언트 프레임의 모든 명령에서 핸드셰이크 opcode를 걸러 낸다.
+- guacd 연결 실패는 Guacamole 상태 512(SERVER_ERROR), 핸드셰이크 15초 초과는 514(UPSTREAM_TIMEOUT).
 
 ## 1. 목표 / 비목표
 

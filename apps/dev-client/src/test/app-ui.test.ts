@@ -95,6 +95,7 @@ describe('App — same-origin (production) UI contract', () => {
     const { renderToString } = await import('react-dom/server');
     const host = {
       id: 'h1', name: 'K6', hostname: 'k6.internal', port: 22, username: 'operator',
+      protocol: 'ssh' as const, options: {},
       credentialId: null, tags: ['compute'], hostKeyFingerprint: null, hostKeyTrusted: false,
       createdAt: '', updatedAt: '',
     };
@@ -128,6 +129,7 @@ describe('App — same-origin (production) UI contract', () => {
     const { renderToString } = await import('react-dom/server');
     const host = {
       id: 'h1', name: 'K6', hostname: 'k6.internal', port: 22, username: 'operator',
+      protocol: 'ssh' as const, options: {},
       credentialId: null, tags: [], hostKeyFingerprint: null, hostKeyTrusted: false,
       createdAt: '', updatedAt: '',
     };
@@ -147,7 +149,7 @@ describe('App — same-origin (production) UI contract', () => {
     const store = new Map<string, string>([['remotedeck:pane:v1:tab-1', JSON.stringify({ sftpCollapsed: true, sftpHeight: 400, mobileView: 'files' })]]);
     Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } } });
     try {
-      const host = { id: 'h1', name: 'K6', hostname: 'k6.internal', port: 22, username: 'operator', credentialId: null, tags: [], hostKeyFingerprint: null, hostKeyTrusted: false, createdAt: '', updatedAt: '' };
+      const host = { id: 'h1', name: 'K6', hostname: 'k6.internal', port: 22, username: 'operator', protocol: 'ssh' as const, options: {}, credentialId: null, tags: [], hostKeyFingerprint: null, hostKeyTrusted: false, createdAt: '', updatedAt: '' };
       const html = renderToString(React.createElement(WorkspacePane, { tab: { id: 'tab-1', hostId: 'h1', label: 'K6 · 1', sessionId: null, sftpSessionId: null }, host, client: {} as any, active: true }));
       expect(html).toContain('data-sftp-collapsed="true"');
       expect(html).toContain('data-ssh-collapsed="false"');

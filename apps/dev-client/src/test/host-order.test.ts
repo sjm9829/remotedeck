@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Host } from '@remotedeck/types';
 import { hasArchivedTag, hostLiveStates, needsCloseConfirm, setArchivedTag, sortHosts } from '../host-order.js';
 
-const host = (id: string, name: string): Host => ({ id, name, hostname: `${id}.lan`, port: 22, username: 'u', credentialId: null, tags: [], hostKeyFingerprint: null, hostKeyTrusted: true, createdAt: '', updatedAt: '' });
+const host = (id: string, name: string): Host => ({ id, name, hostname: `${id}.lan`, port: 22, username: 'u', protocol: 'ssh', options: {}, credentialId: null, tags: [], hostKeyFingerprint: null, hostKeyTrusted: true, createdAt: '', updatedAt: '' });
 const hosts = [host('c', 'charlie'), host('a', 'alpha'), host('b', 'bravo')];
 
 describe('host ordering', () => {

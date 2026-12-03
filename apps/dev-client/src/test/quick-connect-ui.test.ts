@@ -10,6 +10,7 @@ import type { HostLedStatus } from '../host-status.js';
 function host(overrides: Partial<Host> & Pick<Host, 'id' | 'name'>): Host {
   return {
     hostname: 'k6.internal', port: 22, username: 'operator', hostKeyFingerprint: null,
+    protocol: 'ssh', options: {},
     hostKeyTrusted: true, credentialId: null, tags: ['folder:compute'], createdAt: '', updatedAt: '',
     ...overrides,
   };

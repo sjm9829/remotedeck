@@ -6,6 +6,15 @@ import { randomUUID } from 'node:crypto';
 import { encrypt, decrypt, serializePayload, deserializePayload } from './crypto.js';
 
 export type CredentialType = 'key' | 'password' | 'agent';
+/** Connection protocol of a host (mirrors @remotedeck/types HostProtocol). */
+export type HostProtocol = 'ssh' | 'rdp' | 'vnc';
+/** Remote-desktop options (mirrors @remotedeck/types DesktopOptions). */
+export interface DesktopOptions {
+  domain?: string;
+  security?: 'any' | 'nla' | 'tls' | 'rdp';
+  ignoreCert?: boolean;
+  clipboard?: boolean;
+}
 
 export interface HostRow {
   id: string;
@@ -13,6 +22,8 @@ export interface HostRow {
   hostname: string;
   port: number;
   username: string;
+  protocol: HostProtocol;
+  options: DesktopOptions;
   credentialId: string | null;
   hostKeyFingerprint: string | null;
   hostKeyTrusted: boolean;
@@ -48,6 +59,10 @@ export interface SessionRow {
 
 export interface NewHost {
   name: string; hostname: string; port: number; username: string;
+  /** Optional; the store defaults it to 'ssh' so legacy callers stay valid. */
+  protocol?: HostProtocol;
+  /** Optional; the store defaults it to {} (no desktop options). */
+  options?: DesktopOptions;
   credentialId: string | null; tags: string[];
   hostKeyFingerprint: string | null; hostKeyTrusted: boolean;
 }
@@ -127,7 +142,13 @@ export class MemoryStore implements Store {
   private sftpSessions = new Map<string, SftpSession>();
 
   createHost(h: NewHost): HostRow {
-    const row: HostRow = { id: randomUUID(), ...h, createdAt: now(), updatedAt: now() };
+    const row: HostRow = {
+      id: randomUUID(), name: h.name, hostname: h.hostname, port: h.port, username: h.username,
+      protocol: h.protocol ?? 'ssh', options: h.options ?? {},
+      credentialId: h.credentialId, tags: h.tags,
+      hostKeyFingerprint: h.hostKeyFingerprint, hostKeyTrusted: h.hostKeyTrusted,
+      createdAt: now(), updatedAt: now(),
+    };
     this.hosts.set(row.id, row);
     return row;
   }
@@ -135,7 +156,11 @@ export class MemoryStore implements Store {
   getHost(id: string): HostRow | null { return this.hosts.get(id) ?? null; }
   updateHost(id: string, fields: Partial<NewHost>): HostRow | null {
     const row = this.hosts.get(id); if (!row) return null;
-    Object.assign(row, fields, { updatedAt: now() });
+    // Skip explicitly-undefined fields so partial updates never erase protocol/options.
+    for (const key of Object.keys(fields) as Array<keyof NewHost>) {
+      if (fields[key] !== undefined) (row as any)[key] = fields[key];
+    }
+    row.updatedAt = now();
     return row;
   }
   /** Delete the host and every session row that belongs to it (terminal history included). */

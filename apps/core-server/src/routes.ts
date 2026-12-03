@@ -1,23 +1,73 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import type { Store } from '@remotedeck/core/store';
+import type { Store, HostProtocol, DesktopOptions } from '@remotedeck/core/store';
 import type { SessionManager } from '@remotedeck/core/session/manager';
 import type { SftpSessionManager } from '@remotedeck/core/session/sftp-manager';
 import type { TicketStore } from '@remotedeck/core/ticket';
 import { v4 as uuidv4 } from 'uuid';
 import type { LivenessChecker } from './liveness.js';
 import type { SessionMetricsProvider } from './metrics.js';
+import type { DesktopSessionManager } from './desktop/desktop-manager.js';
 
-export interface RouteDeps { store: Store; manager: SessionManager; sftpManager: SftpSessionManager; ticketStore: TicketStore; startTime: number; version: string; checkHost: LivenessChecker; sessionMetrics: SessionMetricsProvider; }
+export interface RouteDeps { store: Store; manager: SessionManager; sftpManager: SftpSessionManager; ticketStore: TicketStore; startTime: number; version: string; checkHost: LivenessChecker; sessionMetrics: SessionMetricsProvider; desktopManager: DesktopSessionManager; }
+
+/** Desktop hosts never use any SSH-only API (sessions, sftp, host-key trust). */
+function isSshHost(host: { protocol: HostProtocol }): boolean {
+  return host.protocol === 'ssh';
+}
 
 const CRED_TYPES = new Set(['key', 'password', 'agent']);
 const FINGERPRINT_RE = /^SHA256:[A-Za-z0-9+/=]+$/;
+
+// ---- host protocol / desktop options ---------------------------------------
+
+export const HOST_PROTOCOLS: readonly HostProtocol[] = ['ssh', 'rdp', 'vnc'];
+const PROTOCOL_SET = new Set<string>(HOST_PROTOCOLS);
+const SECURITY_MODES = new Set(['any', 'nla', 'tls', 'rdp']);
+
+/** Default port per protocol when the request omits one. */
+export const DEFAULT_PROTOCOL_PORTS: Record<HostProtocol, number> = { ssh: 22, rdp: 3389, vnc: 5900 };
+
+export function parseProtocol(value: unknown): HostProtocol | null {
+  return typeof value === 'string' && PROTOCOL_SET.has(value) ? (value as HostProtocol) : null;
+}
+
+/**
+ * Whitelist desktop options: only domain (string <=255), security
+ * (any|nla|tls|rdp), ignoreCert (bool) and clipboard (bool) survive. Unknown
+ * keys, arrays or wrong types return null so the caller answers 400 bad_request.
+ * `undefined` (field absent) normalizes to {}.
+ */
+export function parseDesktopOptions(value: unknown): DesktopOptions | null {
+  if (value === undefined) return {};
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+  const out: DesktopOptions = {};
+  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    switch (key) {
+      case 'domain':
+        if (typeof val !== 'string' || val.length > 255) return null;
+        out.domain = val; break;
+      case 'security':
+        if (typeof val !== 'string' || !SECURITY_MODES.has(val)) return null;
+        out.security = val as DesktopOptions['security']; break;
+      case 'ignoreCert':
+        if (typeof val !== 'boolean') return null;
+        out.ignoreCert = val; break;
+      case 'clipboard':
+        if (typeof val !== 'boolean') return null;
+        out.clipboard = val; break;
+      default:
+        return null;
+    }
+  }
+  return out;
+}
 
 function fail(reply: FastifyReply, status: number, code: string, message: string) {
   return reply.code(status).send({ error: { code, message } });
 }
 
 export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
-  const { store, manager, sftpManager, ticketStore, startTime, version, checkHost, sessionMetrics } = deps;
+  const { store, manager, sftpManager, ticketStore, startTime, version, checkHost, sessionMetrics, desktopManager } = deps;
 
   app.get('/api/status', async () => {
     const c = store.statusCounts();
@@ -36,9 +86,15 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     const b: any = req.body ?? {};
     for (const f of ['name', 'hostname', 'user']) if (!b[f] || typeof b[f] !== 'string') return fail(reply, 400, 'bad_request', `${f} is required`);
     if (b.credentialId && !store.getCredential(b.credentialId)) return fail(reply, 400, 'bad_request', 'unknown credentialId');
-    const port = b.port === undefined ? 22 : Number(b.port);
+    const protocol = b.protocol === undefined ? 'ssh' : parseProtocol(b.protocol);
+    if (!protocol) return fail(reply, 400, 'bad_request', `protocol must be one of ${HOST_PROTOCOLS.join('|')}`);
+    const options = parseDesktopOptions(b.options);
+    if (options === null) return fail(reply, 400, 'bad_request', 'invalid options');
+    // Port defaults follow the protocol: ssh 22, rdp 3389, vnc 5900.
+    const port = b.port === undefined ? DEFAULT_PROTOCOL_PORTS[protocol] : Number(b.port);
     if (!Number.isInteger(port) || port < 1 || port > 65535) return fail(reply, 400, 'bad_request', 'invalid port');
     const row = store.createHost({ name: b.name, hostname: b.hostname, port, username: b.user,
+      protocol, options,
       credentialId: b.credentialId ?? null, tags: Array.isArray(b.tags) ? b.tags : [],
       hostKeyFingerprint: null, hostKeyTrusted: false });
     return reply.code(201).send({ data: row });
@@ -50,7 +106,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     const b: any = req.body ?? {};
     if (b.credentialId && !store.getCredential(b.credentialId)) return fail(reply, 400, 'bad_request', 'unknown credentialId');
     const hasField = (k: string) => k in b;
-    if (!hasField('name') && !hasField('hostname') && !hasField('user') && !hasField('port') && !hasField('credentialId') && !hasField('tags'))
+    if (!hasField('name') && !hasField('hostname') && !hasField('user') && !hasField('port') && !hasField('credentialId') && !hasField('tags') && !hasField('protocol') && !hasField('options'))
       return fail(reply, 400, 'bad_request', 'no fields to update');
     // Merge on the CURRENT record so partial updates work and `user` maps to username.
     const name = hasField('name') ? b.name : cur.name;
@@ -62,6 +118,10 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     if (typeof username !== 'string' || !username) return fail(reply, 400, 'bad_request', 'user must be a non-empty string');
     const newPort = Number(port);
     if (!Number.isInteger(newPort) || newPort < 1 || newPort > 65535) return fail(reply, 400, 'bad_request', 'invalid port');
+    const protocol = hasField('protocol') ? parseProtocol(b.protocol) : cur.protocol;
+    if (!protocol) return fail(reply, 400, 'bad_request', `protocol must be one of ${HOST_PROTOCOLS.join('|')}`);
+    const options = hasField('options') ? parseDesktopOptions(b.options) : cur.options;
+    if (options === null) return fail(reply, 400, 'bad_request', 'invalid options');
     const credentialId = hasField('credentialId') ? b.credentialId : cur.credentialId;
     const tags = hasField('tags') ? (Array.isArray(b.tags) ? b.tags : []) : cur.tags;
     // Snapshot the current endpoint + trust BEFORE mutating: store.updateHost mutates the
@@ -69,7 +129,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     const origHost = cur.hostname;
     const origPort = cur.port;
     const origTrusted = cur.hostKeyTrusted;
-    const row = store.updateHost(req.params.id, { name, hostname, port: newPort, username, credentialId, tags });
+    const row = store.updateHost(req.params.id, { name, hostname, port: newPort, username, protocol, options, credentialId, tags });
     // Endpoint change invalidates any existing trust (the host key is now unknown).
     const endpointChanged = hostname !== origHost || newPort !== origPort;
     if (endpointChanged && origTrusted) store.updateHost(req.params.id, { hostKeyFingerprint: null, hostKeyTrusted: false });
@@ -99,6 +159,8 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
       }
     }
     store.deleteHost(req.params.id);
+    // Desktop sessions live outside the store, so they are closed unconditionally.
+    desktopManager.closeHost(req.params.id);
     return reply.code(204).send();
   });
 
@@ -107,7 +169,9 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     const b: any = req.body ?? {};
     if (!b.fingerprint || typeof b.fingerprint !== 'string' || !FINGERPRINT_RE.test(b.fingerprint))
       return fail(reply, 400, 'bad_request', 'fingerprint must match SHA256:<base64>');
-    if (!store.getHost(req.params.id)) return fail(reply, 404, 'not_found', 'host not found');
+    const host = store.getHost(req.params.id);
+    if (!host) return fail(reply, 404, 'not_found', 'host not found');
+    if (!isSshHost(host)) return fail(reply, 400, 'bad_request', 'host protocol is not ssh');
     await manager.trustHost(req.params.id, b.fingerprint);
     return { data: store.getHost(req.params.id) };
   });
@@ -119,6 +183,44 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     if (!h) return fail(reply, 404, 'not_found', 'host not found');
     return { data: await checkHost(h) };
   });
+
+  // ---- desktop (rdp/vnc) sessions ----
+  // In-memory only (no DB rows): a session exists from creation until the WS
+  // connects (pending) and is torn down the moment that WS closes (no detach).
+  app.post<{ Body: any }>('/api/desktop/sessions', async (req, reply) => {
+    const b: any = req.body ?? {};
+    if (!b.hostId || typeof b.hostId !== 'string') return fail(reply, 400, 'bad_request', 'hostId is required');
+    if (!store.getHost(b.hostId)) return fail(reply, 404, 'not_found', 'host not found');
+    for (const f of ['width', 'height'] as const) {
+      const v = Number(b[f]);
+      if (!Number.isInteger(v) || v < 200 || v > 8192) return fail(reply, 400, 'bad_request', `${f} must be an integer between 200 and 8192`);
+    }
+    let dpi = 96;
+    if (b.dpi !== undefined) {
+      dpi = Number(b.dpi);
+      if (!Number.isInteger(dpi) || dpi < 48 || dpi > 384) return fail(reply, 400, 'bad_request', 'dpi must be an integer between 48 and 384');
+    }
+    try {
+      const session = desktopManager.create({ hostId: b.hostId, width: Number(b.width), height: Number(b.height), dpi });
+      return reply.code(201).send({ data: { id: session.id, hostId: session.hostId, protocol: session.protocol, state: session.state } });
+    } catch (e: any) {
+      return fail(reply, e.code === 'not_found' ? 404 : 400, e.code ?? 'bad_request', e.message);
+    }
+  });
+
+  // Same single-use ticket shape as the SSH ws-ticket (always role writer).
+  app.post<{ Params: { id: string } }>('/api/desktop/sessions/:id/ws-ticket', async (req, reply) => {
+    if (!desktopManager.get(req.params.id)) return fail(reply, 404, 'not_found', 'desktop session not found');
+    const t = ticketStore.issue(req.params.id, 'writer');
+    return { data: { ticket: t.value, sessionId: t.sessionId, role: t.role, expiresAt: new Date(t.expiresAt).toISOString() } };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/desktop/sessions/:id', async (req, reply) => {
+    if (!desktopManager.close(req.params.id)) return fail(reply, 404, 'not_found', 'desktop session not found');
+    return reply.code(204).send();
+  });
+
+  app.get('/api/desktop/sessions', async () => ({ data: desktopManager.list() }));
 
   // ---- credentials (never return the secret) ----
   app.get('/api/credentials', async () => ({ data: store.listCredentials() }));
@@ -167,7 +269,10 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   app.post<{ Body: any }>('/api/sessions', async (req, reply) => {
     const b: any = req.body ?? {};
     if (!b.hostId) return fail(reply, 400, 'bad_request', 'hostId is required');
-    if (!store.getHost(b.hostId)) return fail(reply, 404, 'not_found', 'host not found');
+    const host = store.getHost(b.hostId);
+    if (!host) return fail(reply, 404, 'not_found', 'host not found');
+    // SSH-only API: desktop hosts connect through /api/desktop/sessions instead.
+    if (!isSshHost(host)) return fail(reply, 400, 'bad_request', 'host protocol is not ssh');
     // Let transport/credential errors propagate to the app error handler, which maps
     // stable codes (not_found, not_supported, fingerprint_mismatch, auth_failed,
     // timeout, unreachable) to consistent HTTP statuses — consistent with SFTP.

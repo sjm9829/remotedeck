@@ -622,3 +622,19 @@ button:hover { border-color: transparent; background: var(--rd-panel-3); }
 .rd-context-menu button:hover { background: #91c9f7; color: #000; }
 .rd-context-menu button.danger { color: #c42b1c; }
 .rd-context-menu button.danger:hover { background: #fde7e9; color: #a4262c; }
+
+/* Desktop (RDP/VNC) pane */
+.rd-desktop { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.rd-desktop-stage { position: relative; flex: 1 1 auto; min-height: 0; display: grid; overflow: hidden; background: var(--rd-term-bg); }
+.rd-desktop-screen { width: 100%; height: 100%; min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; background: var(--rd-term-bg); }
+.rd-desktop-screen:focus-visible { outline: 2px solid var(--rd-accent-strong); outline-offset: -2px; }
+.rd-desktop-screen > div { margin: 0; }
+.rd-desktop-clip { display: grid; gap: 6px; padding: 8px var(--space-4); border-bottom: 1px solid var(--rd-border); background: var(--rd-panel); }
+.rd-desktop-clip textarea { width: 100%; resize: vertical; }
+.rd-desktop-overlay { position: absolute; inset: 0; z-index: var(--z-header); display: grid; place-items: center; background: var(--rd-scrim); }
+.rd-desktop-overlay[data-tone="progress"] { background: color-mix(in srgb, var(--rd-scrim) 45%, transparent); }
+.rd-desktop-overlay-card { display: grid; justify-items: center; gap: 8px; max-width: min(380px, 92%); padding: 16px 22px; border: 1px solid var(--rd-border-strong); border-radius: 12px; background: var(--rd-panel); color: var(--rd-fg-strong); text-align: center; box-shadow: 0 18px 60px var(--rd-shadow); }
+.rd-desktop-overlay[data-tone="warn"] .rd-desktop-overlay-card { border-color: var(--rd-warn-border); }
+.rd-desktop-overlay[data-tone="error"] .rd-desktop-overlay-card { border-color: var(--rd-danger-border); color: var(--rd-danger-fg); }
+.rd-desktop-overlay-detail { color: var(--rd-muted); font-size: 12px; overflow-wrap: anywhere; }
+.rd-desktop-hidden-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
