@@ -1,10 +1,10 @@
 {
   "source": "jmlab-ui",
-  "commit": "9eb27185af7f9f6436b4715744452667a085e2e3",
+  "commit": "3d285c71bca92eeb7d8f63d97ddb4e938d3fe42a",
   "dirty": false,
   "files": {
     "check-vendored.mjs": "059e751bfce6a12f1619957ba0dac0429857bf842e61aa055afa19f4cd40e8d7",
-    "css/app-frame.css": "907be230a7eb3e0cdcc9b3a97267b98bca938cec7175d116430000d1182ced8e",
+    "css/app-frame.css": "504a379e8421574730db9f39a570fcb23282e0af09c5e903a4973e2607372b85",
     "css/primitives.css": "66ce0fe2eba3540bd775fb6dced1c7b505deeab2bf2da63e6036500905b3b040",
     "css/tokens.css": "ade84c5ca2f95a3361b27a8843d296f6ba19950688440575011504804a5da046",
     "react/ActionMenu.tsx": "380db3b0716e3fcac2196f7e042ce20b490eb89ecfe5edbb93c5c734ea5bc6c9",

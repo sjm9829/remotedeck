@@ -273,3 +273,18 @@ button.app-row[aria-selected="true"],
     border-right: 0;
   }
 }
+
+/* Host overlay (2026-12-04): a phone-width Workbench drops its own topbar over
+   an embedded app and floats only its search button and connection dot over
+   the top-right corner of the frame, as on its other phone screens. It marks
+   the framed document with html[data-host-overlay] and sets --host-head-h
+   (its header line height) and --host-overlay-pad (the width its buttons
+   cover, measured). The app's first bar, the ToolShell head or a custom bar
+   carrying .host-overlay-bar, takes that height and keeps that width free, so
+   the app bar is the screen's one header line. No mark (a standalone tab, a
+   desktop-width Workbench) changes nothing. */
+html[data-host-overlay] .tool-shell-head,
+html[data-host-overlay] .host-overlay-bar {
+  min-height: var(--host-head-h, var(--app-bar-h));
+  padding-right: var(--host-overlay-pad, var(--space-4));
+}
