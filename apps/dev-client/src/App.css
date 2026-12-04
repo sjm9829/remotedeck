@@ -182,6 +182,14 @@ button:hover { border-color: transparent; background: var(--rd-panel-3); }
 .rd-tab-led--error { background: var(--rd-danger); }
 @keyframes rd-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
 .rd-tabs-hint { margin: 0 0 0 var(--space-2); color: var(--rd-faint); white-space: nowrap; font-size: 11px; }
+/* Phone-only app-bar title (shown while no session tabs are open; see the
+   phone container block (remote-deck max-width: 599px) below). Desktop never shows it. */
+.rd-tabs-title { display: none; }
+/* Host overlay (workbench embed): the app bar is the page's only header row, so
+   its fixed height must follow the host's --host-head-h. The jmlab-ui app-frame
+   rule (matched via .host-overlay-bar) supplies min-height and the right-side
+   padding for the workbench buttons. */
+html[data-host-overlay] .rd-session-tabs { height: var(--host-head-h, var(--app-bar-h)); flex-basis: var(--host-head-h, var(--app-bar-h)); }
 
 /* ---- Workspace: toolbar, target, state pills, trust banner ---- */
 .rd-workspace-stack { flex: 1 1 auto; min-height: 0; position: relative; }
@@ -482,6 +490,11 @@ button:hover { border-color: transparent; background: var(--rd-panel-3); }
   .rd-resume-row { flex-wrap: wrap; }
   .rd-resume-when { order: 1; flex-basis: 100%; }
   .rd-resume-row button { flex: 1; }
+  /* With no session tabs the app bar shows the title next to the drawer toggle;
+     the quick-connect button moves to the right (left of the host-overlay pad). */
+  .rd-tabs-title { display: inline; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-15); color: var(--rd-fg-strong); font-weight: 600; }
+  .rd-quick-btn { margin-left: auto; }
+  .rd-tabs-hint { display: none; }
 }
 
 /* Touch devices have no hover: keep every row action reachable with comfortable targets. */
