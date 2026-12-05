@@ -18,6 +18,7 @@ import { MAX_AUTO_ATTEMPTS, backoffMs, classifyClose, isSessionGoneError, isTerm
 import { createHeartbeat } from './heartbeat.js';
 import { type WorkspaceTab } from './workspace-tabs.js';
 import { FONT_MAX, FONT_MIN, TERMINAL_FONT_FAMILY, TERMINAL_SCROLLBACK, loadDock, saveDock, type SftpDock } from './terminal-prefs.js';
+import { attachTouchScroll, measureTerminalLineHeight } from './terminal-touch-scroll.js';
 import { terminalStatusSegments } from './terminal-status.js';
 import { metricsSegments } from './metrics-format.js';
 import { DEFAULT_SFTP_HEIGHT, MAX_SFTP_HEIGHT, MIN_SFTP_HEIGHT, clampSftpHeight, resizeSftpWithKey } from './split-layout.js';
@@ -73,6 +74,8 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const [sshStatus, setSshStatus] = useState('연결 전');
   // Scrollback search (SearchAddon): toolbar button or Ctrl/Cmd+F opens the row.
   const [searchOpen, setSearchOpen] = useState(false);
+  // 2026-12-05: the '맨 아래' chip — true while the view sits up the scrollback.
+  const [termScrolledUp, setTermScrolledUp] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const searchAddonRef = useRef<SearchAddon | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -302,6 +305,27 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     // context (too many tabs), the terminal falls back to the DOM renderer by itself.
     try { const webgl = new WebglAddon(); webgl.onContextLoss(() => { try { webgl.dispose(); } catch { /* already disposed */ } }); terminal.loadAddon(webgl); } catch { /* keep the DOM renderer */ }
     const cleanups: Array<() => void> = [];
+    // 2026-12-05: a finger must reliably scroll the scrollback on a phone —
+    // xterm's own iOS touch scroll stutters under the WebGL screen. A locked
+    // vertical drag becomes scrollLines() with our own momentum, and while the
+    // view sits up the scrollback a '맨 아래' chip offers the bottom.
+    cleanups.push(attachTouchScroll(termEl.current, {
+      scrollLines: (n) => terminal.scrollLines(n),
+      measureLineHeight: () => measureTerminalLineHeight(terminal.element, terminal.rows),
+    }));
+    {
+      const viewport = terminal.element?.querySelector('.xterm-viewport');
+      if (viewport instanceof HTMLElement) {
+        const onViewportScroll = () => {
+          // An alternate buffer (vim, tmux) has no scrollback to jump in.
+          const up = terminal.buffer.active.type === 'normal'
+            && viewport.scrollTop < viewport.scrollHeight - viewport.clientHeight - 40;
+          setTermScrolledUp((current) => (current === up ? current : up));
+        };
+        viewport.addEventListener('scroll', onViewportScroll, {passive: true});
+        cleanups.push(() => viewport.removeEventListener('scroll', onViewportScroll));
+      }
+    }
     // iOS/iPadOS Korean keyboards do not use composition events; see ios-hangul-input.ts.
     if (isIosDevice() && terminal.element && terminal.textarea) cleanups.push(attachHangulComposer(terminal.element, terminal.textarea, { send: (data) => terminal.input(data, true), modifiersArmed: () => modifierRef.current.armed.ctrl || modifierRef.current.armed.alt }));
     {
@@ -360,7 +384,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       if (res.data !== null && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'input', data: { data: res.data } }));
       return res.data !== null;
     });
-    const controller = createResizeController({ fit, getSize: () => ({ rows: terminal.rows, cols: terminal.cols }), send: (size) => { const socket = wsRef.current; if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', data: size })); }, target: termEl.current });
+    const controller = createResizeController({ fit, getSize: () => ({ rows: terminal.rows, cols: terminal.cols }), send: (size) => { const socket = wsRef.current; if (socket?.readyState !== WebSocket.OPEN) return false; socket.send(JSON.stringify({ type: 'resize', data: size })); return true; }, target: termEl.current });
     controller.start(); termRef.current = terminal; ctrlRef.current = controller; searchAddonRef.current = search;
     return () => { for (const cleanup of cleanups) cleanup(); copyTerminalRef.current = () => false; controller.dispose(); closeSocketRef(wsRef); terminal.dispose(); termRef.current = null; ctrlRef.current = null; searchAddonRef.current = null; modifierRef.current = EMPTY_MODIFIER_BAR; };
   }, [terminalKey]);
@@ -464,7 +488,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     const socket = client.connectSession(id, ticket.ticket);
     if (!mountedRef.current) { try { socket.close(); } catch { /* already closed */ } return; }
     adoptSocket(wsRef, socket);
-    socket.onopen = () => { const wasReconnect = attemptRef.current > 0; if (wasReconnect) notifyRef.current('다시 연결되었습니다'); attemptRef.current = 0; autoRecreateRef.current = false; heartbeat.start(); setSshState('attached'); setSshStatus('SSH 연결됨'); termRef.current?.reset(); termRef.current?.writeln(`[${hostNameRef.current} 연결됨]`); ctrlRef.current?.fitNow();
+    socket.onopen = () => { const wasReconnect = attemptRef.current > 0; if (wasReconnect) notifyRef.current('다시 연결되었습니다'); attemptRef.current = 0; autoRecreateRef.current = false; heartbeat.start(); setSshState('attached'); setSshStatus('SSH 연결됨'); termRef.current?.reset(); termRef.current?.writeln(`[${hostNameRef.current} 연결됨]`); ctrlRef.current?.sendNow();
       const initialInput = initialInputRef.current; initialInputRef.current = '';
       if (initialInput) socket.send(JSON.stringify({ type: 'input', data: { data: initialInput } })); };
     socket.onmessage = (event) => {
@@ -817,7 +841,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       </div>
     </div>
     <div className="rd-split" data-mobile-view={mobileView} data-ssh-collapsed={sshCollapsed} data-sftp-collapsed={sftpCollapsed} data-dock={dockMode}>
-      <div id={terminalPanelId} role="tabpanel" className="rd-terminal-pane" aria-label={`${host.name} 터미널`} data-collapsed={sshCollapsed}><div className="rd-terminal-title"><span>SSH 터미널</span><span className="rd-pane-title-actions"><span className="rd-session-id">{sessionId ? `세션 ${sessionId.slice(0, 8)}` : '대기'}</span>{sftpCollapsed && dockMode === 'right' && <button className="rd-pane-collapse" aria-expanded={false} aria-label="SFTP 창 펼치기" title="파일 창 펼치기" onClick={toggleSftpCollapsed}>SFTP 펼치기</button>}<button className="rd-pane-collapse" aria-label={`SSH ${sshCollapsed ? '펼치기' : '접기'}`} aria-expanded={!sshCollapsed} onClick={toggleSshCollapsed}>{sshCollapsed ? '펼치기' : '접기'}</button></span></div><div className="rd-terminal-stage"><div className="rd-terminal-wrap" ref={termEl} />{overlay && <div className="rd-term-overlay" data-tone={overlay.tone}><div className="rd-term-overlay-card" role="status" aria-live="polite">{overlay.tone === 'progress' && <span className="rd-term-overlay-spinner" aria-hidden="true" />}<strong>{overlay.title}</strong>{overlay.detail && <span className="rd-term-overlay-detail">{overlay.detail}</span>}{overlay.action && <button className="compact" onClick={manualReconnect}>{overlay.action}</button>}</div></div>}</div><dl className="rd-term-status" aria-label="서버 정보">{[...terminalStatusSegments(host, { status: sshStatus, sessionId: sessionId || null, latencyMs }), ...(metrics ? metricsSegments(metrics) : [])].map((segment) => <div className="rd-term-status-item" key={segment.label} title={segment.detail ?? segment.label}><dt aria-label={segment.label}>{segment.short}</dt><dd>{segment.value}</dd></div>)}</dl></div>
+      <div id={terminalPanelId} role="tabpanel" className="rd-terminal-pane" aria-label={`${host.name} 터미널`} data-collapsed={sshCollapsed}><div className="rd-terminal-title"><span>SSH 터미널</span><span className="rd-pane-title-actions"><span className="rd-session-id">{sessionId ? `세션 ${sessionId.slice(0, 8)}` : '대기'}</span>{sftpCollapsed && dockMode === 'right' && <button className="rd-pane-collapse" aria-expanded={false} aria-label="SFTP 창 펼치기" title="파일 창 펼치기" onClick={toggleSftpCollapsed}>SFTP 펼치기</button>}<button className="rd-pane-collapse" aria-label={`SSH ${sshCollapsed ? '펼치기' : '접기'}`} aria-expanded={!sshCollapsed} onClick={toggleSshCollapsed}>{sshCollapsed ? '펼치기' : '접기'}</button></span></div><div className="rd-terminal-stage"><div className="rd-terminal-wrap" ref={termEl} />{termScrolledUp && <button type="button" className="rd-term-jump" aria-label="스크롤백 맨 아래로" title="가장 최근 출력으로 이동" onClick={() => termRef.current?.scrollToBottom()}>맨 아래 ↓</button>}{overlay && <div className="rd-term-overlay" data-tone={overlay.tone}><div className="rd-term-overlay-card" role="status" aria-live="polite">{overlay.tone === 'progress' && <span className="rd-term-overlay-spinner" aria-hidden="true" />}<strong>{overlay.title}</strong>{overlay.detail && <span className="rd-term-overlay-detail">{overlay.detail}</span>}{overlay.action && <button className="compact" onClick={manualReconnect}>{overlay.action}</button>}</div></div>}</div><dl className="rd-term-status" aria-label="서버 정보">{[...terminalStatusSegments(host, { status: sshStatus, sessionId: sessionId || null, latencyMs }), ...(metrics ? metricsSegments(metrics) : [])].map((segment) => <div className="rd-term-status-item" key={segment.label} title={segment.detail ?? segment.label}><dt aria-label={segment.label}>{segment.short}</dt><dd>{segment.value}</dd></div>)}</dl></div>
       {!sftpCollapsed && !sshCollapsed && (dockMode === 'right'
         ? <div className="rd-divider rd-divider--v" role="separator" aria-label="터미널과 SFTP 패널 너비" aria-orientation="vertical" aria-valuemin={MIN_SFTP_WIDTH} aria-valuemax={Math.max(MIN_SFTP_WIDTH, containerWidth)} aria-valuenow={sftpWidth} tabIndex={0} onPointerDown={startDragW} onPointerMove={dragW} onPointerUp={stopDragW} onPointerCancel={stopDragW} onKeyDown={resizeWidthWithKeyboard} />
         : <div className="rd-divider" role="separator" aria-label="SSH와 SFTP 패널 높이" aria-orientation="horizontal" aria-valuemin={MIN_SFTP_HEIGHT} aria-valuemax={MAX_SFTP_HEIGHT} aria-valuenow={sftpHeight} tabIndex={0} onPointerDown={startDrag} onPointerMove={drag} onPointerUp={stopDrag} onPointerCancel={stopDrag} onKeyDown={resizeWithKeyboard} />)}

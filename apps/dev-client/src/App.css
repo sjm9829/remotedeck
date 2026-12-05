@@ -651,3 +651,13 @@ html[data-host-overlay] .rd-session-tabs { height: var(--host-head-h, var(--app-
 .rd-desktop-overlay[data-tone="error"] .rd-desktop-overlay-card { border-color: var(--rd-danger-border); color: var(--rd-danger-fg); }
 .rd-desktop-overlay-detail { color: var(--rd-muted); font-size: 12px; overflow-wrap: anywhere; }
 .rd-desktop-hidden-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* 2026-12-05: touch scrolling of the scrollback (terminal-touch-scroll.ts).
+   iOS never gives the xterm viewport its own momentum under the WebGL screen;
+   these hints keep the native path smooth and keep drags from chaining into
+   hidden SFTP panes underneath. */
+.rd-terminal-wrap .xterm-viewport { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+
+/* The '맨 아래' chip, shown while the view sits up the scrollback. */
+.rd-term-jump { position: absolute; right: 12px; bottom: 12px; z-index: var(--z-header); min-height: 32px; padding: 0 12px; border: 1px solid var(--rd-border-strong); border-radius: 999px; background: color-mix(in srgb, var(--rd-panel) 90%, transparent); color: var(--rd-fg-strong); font-size: 12px; box-shadow: 0 2px 8px var(--rd-shadow); }
+.rd-term-jump:active { transform: scale(0.98); }
