@@ -32,6 +32,7 @@ import { IconChevronDown, IconClose, IconColumns, IconDockBottom, IconDockRight,
 import { RECONNECT_LABELS, terminalOverlay, type SshUiState } from './terminal-overlay.js';
 import { DEFAULT_SPLIT, clampSplit, otherSide, planBulkMove, planMove, resizeSplitWithKey, type PaneSide } from './dual-pane.js';
 import { createSftpUnmountCleanup } from './sftp-cleanup.js';
+import { runWithSftpRecovery } from './sftp-session-recovery.js';
 import { shouldStreamDownload, summarizeBulkDelete } from './sftp-download.js';
 import { contextMenuItems, type ContextActionId } from './sftp-context-menu.js';
 import { createBatchUploadFlow } from './sftp-batch-upload.js';
@@ -271,23 +272,67 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       await (saved.bPath ? loadSide('b', id, saved.bPath).catch(() => loadSide('b', id, fallback)) : loadSide('b', id, fallback));
     }
   }, [loadSide]);
+  // The server idle-closes SFTP sessions, and restart recovery can leave an old id
+  // unusable while the SSH terminal stays attached. Reopen one session and retry a
+  // gone operation once, so the file pane heals instead of showing a 409 error.
+  const sftpRecoveryRef = useRef<Promise<string | null> | null>(null);
+  const reopenSftp = useCallback((): Promise<string | null> => {
+    const running = sftpRecoveryRef.current;
+    if (running) return running; // concurrent failures share one replacement session
+    const promise = (async (): Promise<string | null> => {
+      const previous = sftpIdRef.current;
+      const created = await client.createSftpSession({ hostId: host.id, rootPath: '/' });
+      const id = created.session.id;
+      sftpIdRef.current = id;
+      if (previous && previous !== id) void client.closeSftpSession(previous).catch(() => undefined);
+      if (created.requiresTrust) {
+        setSftpTrust({ id, fingerprint: created.fingerprint ?? '' });
+        setSftpStatus('SFTP 호스트 키 확인 필요');
+        return null;
+      }
+      sftpReadyIdRef.current = id;
+      setSftpTrust(null);
+      setSftpId(id);
+      return id;
+    })();
+    sftpRecoveryRef.current = promise;
+    const clear = () => { if (sftpRecoveryRef.current === promise) sftpRecoveryRef.current = null; };
+    promise.then(clear, clear);
+    return promise;
+  }, [client, host.id]);
+  const runSftpWithId = useCallback(<T,>(id: string, action: (id: string) => Promise<T>): Promise<T> => runWithSftpRecovery(id, action, reopenSftp), [reopenSftp]);
+  const runSftpAction = useCallback(<T,>(action: (id: string) => Promise<T>): Promise<T> => {
+    const id = sftpIdRef.current;
+    if (!id) return Promise.reject(new Error('SFTP 세션이 연결되지 않았습니다'));
+    return runSftpWithId(id, action);
+  }, [runSftpWithId]);
   const uploadFlow = useMemo(() => createUploadFlow(async (file, overwrite) => {
-    const id = sftpIdRef.current; if (!id) return;
     const { side, dir } = uploadTarget.current;
     setSftpBusy(true); setSftpError(''); setSftpStatus(`업로드 중 · ${file.name}`); setUploadProgress({ name: file.name, percent: 0 });
-    try { await client.sftpUpload(id, joinSftpPath(dir, file.name), file, overwrite, (percent) => setUploadProgress({ name: file.name, percent })); await loadSide(side, id, dir); notifyRef.current(`업로드 완료 · ${file.name}`); }
+    try {
+      await runSftpAction(async (id) => {
+        await client.sftpUpload(id, joinSftpPath(dir, file.name), file, overwrite, (percent) => setUploadProgress({ name: file.name, percent }));
+        await loadSide(side, id, dir);
+      });
+      notifyRef.current(`업로드 완료 · ${file.name}`);
+    }
     catch (error) { setSftpError(describeError(error)); } finally { setSftpBusy(false); setUploadProgress(null); }
-  }), [client, loadSide]);
+  }), [client, loadSide, runSftpAction]);
   const batchUpload = useMemo(() => createBatchUploadFlow<File>(
     (file) => file.name,
     async (file, overwrite) => {
-      const id = sftpIdRef.current; if (!id) return;
       const { side, dir } = uploadTarget.current;
       setSftpBusy(true); setSftpError(''); setSftpStatus(`업로드 중 · ${file.name}`); setUploadProgress({ name: file.name, percent: 0 });
-      try { await client.sftpUpload(id, joinSftpPath(dir, file.name), file, overwrite, (percent) => setUploadProgress({ name: file.name, percent })); await loadSide(side, id, dir); notifyRef.current(`업로드 완료 · ${file.name}`); }
+      try {
+        await runSftpAction(async (id) => {
+          await client.sftpUpload(id, joinSftpPath(dir, file.name), file, overwrite, (percent) => setUploadProgress({ name: file.name, percent }));
+          await loadSide(side, id, dir);
+        });
+        notifyRef.current(`업로드 완료 · ${file.name}`);
+      }
       catch (error) { setSftpError(describeError(error)); } finally { setSftpBusy(false); setUploadProgress(null); }
     },
-  ), [client, loadSide]);
+  ), [client, loadSide, runSftpAction]);
 
   useEffect(() => {
     if (!termEl.current) return;
@@ -430,11 +475,14 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
         id = temporary;
       }
       const now = new Date(); const paths: string[] = [];
-      for (const [index, file] of images.entries()) {
-        const name = pasteImageName(file.type, now, index);
-        await client.sftpUpload(id, joinSftpPath(PASTE_IMAGE_DIR, name), file, false, (percent) => setUploadProgress({ name, percent }));
-        paths.push(`/${PASTE_IMAGE_DIR}/${name}`);
-      }
+      await runSftpWithId(id, async (sessionId) => {
+        paths.length = 0;
+        for (const [index, file] of images.entries()) {
+          const name = pasteImageName(file.type, now, index);
+          await client.sftpUpload(sessionId, joinSftpPath(PASTE_IMAGE_DIR, name), file, false, (percent) => setUploadProgress({ name, percent }));
+          paths.push(`/${PASTE_IMAGE_DIR}/${name}`);
+        }
+      });
       if (mountedRef.current) setUploadProgress(null);
       if (!mountedRef.current) return;
       termRef.current?.paste(`${paths.join(' ')} `);
@@ -445,7 +493,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     } finally {
       if (temporary) void client.closeSftpSession(temporary).catch(() => undefined);
     }
-  }, [client, host.id]);
+  }, [client, host.id, runSftpWithId]);
   pasteImagesRef.current = pasteImages;
   const pasteClipboard = useCallback(async () => {
     const content = await readClipboard();
@@ -593,30 +641,37 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const toggleSshCollapsed = () => setCollapsedPanes((current) => togglePaneCollapse(current, 'ssh'));
   const toggleSftpCollapsed = () => setCollapsedPanes((current) => togglePaneCollapse(current, 'sftp'));
   const approveSftpTrust = async () => { if (!sftpTrust) return; setSftpBusy(true); setSftpError(''); try { await client.trustSftpSession(sftpTrust.id); sftpIdRef.current = sftpTrust.id; if (!mountedRef.current) { closeRemoteSessionOnce(sftpTrust.id, closedSftpSessionIdsRef.current, (id) => client.closeSftpSession(id)); return; } setSftpId(sftpTrust.id); setSftpTrust(null); await loadInitialFiles(sftpTrust.id); } catch (error) { if (mountedRef.current) setSftpError(describeError(error)); } finally { if (mountedRef.current) setSftpBusy(false); } };
-  const runSftp = async (action: () => Promise<void>) => { setSftpBusy(true); setSftpError(''); try { await action(); } catch (error) { setSftpError(describeError(error)); } finally { setSftpBusy(false); } };
-  const navigate = (side: PaneSide, path: string) => { if (sftpId) void runSftp(() => loadSide(side, sftpId, path)); };
-  const runPrompt = async () => { if (!prompt || !sftpId || !promptValue.trim()) return; const value = promptValue.trim(); const side = prompt.side; const dir = pathRefOf(side).current; await runSftp(async () => { if (prompt.mode === 'mkdir') await client.sftpMkdir(sftpId, joinSftpPath(dir, value)); else await client.sftpRename(sftpId, joinSftpPath(dir, prompt.from), joinSftpPath(dir, value)); await loadSide(side, sftpId, dir); notifyRef.current(prompt.mode === 'mkdir' ? '폴더를 만들었습니다' : '이름을 변경했습니다'); }); setPrompt(null); };
-  const confirmDelete = async () => { if (!confirm || !sftpId) return; const side = confirm.side; const dir = pathRefOf(side).current; await runSftp(async () => { const path = joinSftpPath(dir, confirm.name); if (confirm.kind === 'dir') await client.sftpDeleteDir(sftpId, path); else await client.sftpDeleteFile(sftpId, path); await loadSide(side, sftpId, dir); notifyRef.current('삭제했습니다'); }); setConfirm(null); };
+  const runSftp = async (action: (id: string) => Promise<void>) => { setSftpBusy(true); setSftpError(''); try { await runSftpAction(action); } catch (error) { setSftpError(describeError(error)); } finally { setSftpBusy(false); } };
+  const navigate = (side: PaneSide, path: string) => { if (sftpId) void runSftp((id) => loadSide(side, id, path)); };
+  const runPrompt = async () => { if (!prompt || !sftpId || !promptValue.trim()) return; const value = promptValue.trim(); const side = prompt.side; const dir = pathRefOf(side).current; await runSftp(async (id) => { if (prompt.mode === 'mkdir') await client.sftpMkdir(id, joinSftpPath(dir, value)); else await client.sftpRename(id, joinSftpPath(dir, prompt.from), joinSftpPath(dir, value)); await loadSide(side, id, dir); notifyRef.current(prompt.mode === 'mkdir' ? '폴더를 만들었습니다' : '이름을 변경했습니다'); }); setPrompt(null); };
+  const confirmDelete = async () => { if (!confirm || !sftpId) return; const side = confirm.side; const dir = pathRefOf(side).current; await runSftp(async (id) => { const path = joinSftpPath(dir, confirm.name); if (confirm.kind === 'dir') await client.sftpDeleteDir(id, path); else await client.sftpDeleteFile(id, path); await loadSide(side, id, dir); notifyRef.current('삭제했습니다'); }); setConfirm(null); };
   const selectUpload = async (event: ChangeEvent<HTMLInputElement>, side: PaneSide) => { const file = event.target.files?.[0]; event.target.value = ''; if (!file || !sftpId) return; const dir = pathRefOf(side).current; uploadTarget.current = { side, dir }; const result = await uploadFlow.select(filesRefOf(side).current.map((entry) => entry.name), file); if (result.overwrite) setOverwriteName(file.name); };
   const download = async (name: string, side: PaneSide) => {
     if (!sftpId) return; const dir = pathRefOf(side).current;
     // Big files go through the browser's own download manager (streamed, native progress).
     const size = filesRefOf(side).current.find((entry) => entry.name === name)?.size;
-    if (shouldStreamDownload(size, resolveConfig().mode)) { const anchor = document.createElement('a'); anchor.href = client.sftpDownloadUrl(sftpId, joinSftpPath(dir, name)); anchor.download = name; anchor.click(); return; }
-    await runSftp(async () => { const blob = await client.sftpDownload(sftpId, joinSftpPath(dir, name)); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = name; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 5000); }); };
+    if (shouldStreamDownload(size, resolveConfig().mode)) {
+      // Probe first: a dead session would otherwise stream a JSON 409 into the download.
+      try {
+        const id = await runSftpAction(async (sessionId) => { await client.sftpStat(sessionId, joinSftpPath(dir, name)); return sessionId; });
+        const anchor = document.createElement('a'); anchor.href = client.sftpDownloadUrl(id, joinSftpPath(dir, name)); anchor.download = name; anchor.click();
+      } catch (error) { setSftpError(describeError(error)); }
+      return;
+    }
+    await runSftp(async (id) => { const blob = await client.sftpDownload(id, joinSftpPath(dir, name)); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = name; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 5000); }); };
   const toggleDual = () => {
     const next = !dual;
     setDual(next);
-    if (next && sftpId && bFilesRef.current.length === 0) void runSftp(() => loadSide('b', sftpId, sftpPathRef.current));
+    if (next && sftpId && bFilesRef.current.length === 0) void runSftp((id) => loadSide('b', id, sftpPathRef.current));
   };
   const moveEntry = async (side: PaneSide, entry: FileEntry) => {
     if (!sftpId) return;
     const dest = otherSide(side);
     const plan = planMove(pathRefOf(side).current, pathRefOf(dest).current, { name: entry.name, type: entry.type }, filesRefOf(dest).current.map((e) => e.name));
     if (!plan.ok) { setSftpError(plan.reason === 'same-dir' ? '두 창의 경로가 같아 이동할 수 없습니다.' : '디렉터리를 자기 자신 하위로 이동할 수 없습니다.'); return; }
-    await runSftp(async () => {
-      await client.sftpRename(sftpId, plan.from, plan.to);
-      await Promise.all([loadSide(side, sftpId, pathRefOf(side).current), loadSide(dest, sftpId, pathRefOf(dest).current)]);
+    await runSftp(async (id) => {
+      await client.sftpRename(id, plan.from, plan.to);
+      await Promise.all([loadSide(side, id, pathRefOf(side).current), loadSide(dest, id, pathRefOf(dest).current)]);
     });
   };
   // --- SFTP power-user browsing: selection, bulk operations, context menu, drag-drop ---
@@ -654,13 +709,13 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     if (!bulkDelete || !sftpId) return; const { side, items } = bulkDelete; const dir = pathRefOf(side).current;
     // Keep going after a failure and report exactly what was and was not deleted.
     const outcome: { deleted: string[]; failed: { name: string; message: string }[] } = { deleted: [], failed: [] };
-    await runSftp(async () => {
+    await runSftp(async (id) => {
       for (const item of items) {
         const path = joinSftpPath(dir, item.name);
-        try { if (item.kind === 'dir') await client.sftpDeleteDir(sftpId, path); else await client.sftpDeleteFile(sftpId, path); outcome.deleted.push(item.name); }
+        try { if (item.kind === 'dir') await client.sftpDeleteDir(id, path); else await client.sftpDeleteFile(id, path); outcome.deleted.push(item.name); }
         catch (error) { outcome.failed.push({ name: item.name, message: describeError(error) }); }
       }
-      await loadSide(side, sftpId, dir);
+      await loadSide(side, id, dir);
     });
     const summary = summarizeBulkDelete(outcome); if (summary) setSftpError(summary); else if (outcome.deleted.length) notifyRef.current(`${outcome.deleted.length}개 삭제했습니다`);
     setSelOf(side)(clearSelection());
@@ -674,9 +729,9 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     const dest = otherSide(side);
     const plan = planBulkMove(pathRefOf(side).current, pathRefOf(dest).current, entries, filesRefOf(dest).current.map((entry) => entry.name));
     if (plan.skipped.length) setSftpError(plan.skipped[0].reason === 'same-dir' ? '두 창의 경로가 같아 이동할 수 없습니다.' : '디렉터리를 자기 자신 하위로 이동할 수 없습니다.');
-    await runSftp(async () => {
-      for (const step of plan.moves) await client.sftpRename(sftpId, step.from, step.to);
-      await Promise.all([loadSide(side, sftpId, pathRefOf(side).current), loadSide(dest, sftpId, pathRefOf(dest).current)]);
+    await runSftp(async (id) => {
+      for (const step of plan.moves) await client.sftpRename(id, step.from, step.to);
+      await Promise.all([loadSide(side, id, pathRefOf(side).current), loadSide(dest, id, pathRefOf(dest).current)]);
     });
     setSelOf(side)(clearSelection());
   };

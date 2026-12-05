@@ -74,7 +74,32 @@ function seedFs(): Map<string, any> {
   return m;
 }
 
-async function buildHarness(opts: { trusted?: boolean; seed?: Map<string, any>; idleMs?: number; failWriteAfter?: number; failReadAfter?: number } = {}): Promise<Harness> {
+interface FakeIdleTimers {
+  now: () => number;
+  setTimer: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
+  clearTimer: (handle: ReturnType<typeof setTimeout>) => void;
+  advance: (ms: number) => void;
+}
+
+/** Deterministic idle timer so the activity-resets-deadline test cannot race real time. */
+function fakeIdleTimers(): FakeIdleTimers {
+  let nowMs = 0;
+  let seq = 0;
+  const pending = new Map<number, { at: number; fn: () => void }>();
+  return {
+    now: () => nowMs,
+    setTimer: (fn, ms) => { const id = ++seq; pending.set(id, { at: nowMs + ms, fn }); return id as unknown as ReturnType<typeof setTimeout>; },
+    clearTimer: (handle) => { pending.delete(handle as unknown as number); },
+    advance: (ms) => {
+      nowMs += ms;
+      for (const [id, timer] of [...pending]) {
+        if (timer.at <= nowMs) { pending.delete(id); timer.fn(); }
+      }
+    },
+  };
+}
+
+async function buildHarness(opts: { trusted?: boolean; seed?: Map<string, any>; idleMs?: number; timers?: FakeIdleTimers; failWriteAfter?: number; failReadAfter?: number } = {}): Promise<Harness> {
   const host = genRsaKey();
   const hostKeyPem = host.privateKey.export({ type: 'pkcs1', format: 'pem' }) as string;
   const user = genRsaKey();
@@ -94,7 +119,10 @@ async function buildHarness(opts: { trusted?: boolean; seed?: Map<string, any>; 
     credentialId: cred.id, tags: [], hostKeyFingerprint: fingerprint, hostKeyTrusted: opts.trusted !== false,
   });
   const transport = new SftpSsh2Transport();
-  const manager = new SftpSessionManager({ store, transport, idleTimeoutMs: opts.idleMs });
+  const manager = new SftpSessionManager({
+    store, transport, idleTimeoutMs: opts.idleMs,
+    clock: opts.timers?.now, setTimer: opts.timers?.setTimer, clearTimer: opts.timers?.clearTimer,
+  });
   const harness = { store, transport, manager, fixture, hostId: hostRow.id, fingerprint, userKeyPem, userKeyBlob };
   activeHarnesses.add(harness);
   return harness;
@@ -317,6 +345,36 @@ describe('sftp session lifecycle', () => {
     assert.equal(rec.status, 'error');
     assert.equal(rec.reason, 'idle timeout');
     await assert.rejects(h.manager.listFiles(id, ''), (e) => code(e) === 'session_closed');
+    await h.manager.dispose();
+    await h.fixture.stop();
+  });
+
+  it('activity resets the idle deadline instead of expiring at a fixed lifetime', async () => {
+    const timers = fakeIdleTimers();
+    const h = await buildHarness({ trusted: true, idleMs: 400, timers });
+    const id = await createReady(h);
+    timers.advance(300); // still before the original deadline
+    await h.manager.listFiles(id, ''); // activity restarts the 400ms deadline
+    timers.advance(300); // 600ms since creation, 300ms since the last activity
+    assert.equal(h.store.getSftpSession(id)!.status, 'ready');
+    timers.advance(150); // 750ms since creation, 450ms since the last activity
+    const rec = h.store.getSftpSession(id)!;
+    assert.equal(rec.status, 'error');
+    assert.equal(rec.reason, 'idle timeout');
+    await assert.rejects(h.manager.listFiles(id, ''), (e) => code(e) === 'session_closed');
+    await h.manager.dispose();
+    await h.fixture.stop();
+  });
+
+  it('restart recovery does not reopen an explicitly closed session', async () => {
+    const h = await buildHarness({ trusted: true });
+    const id = await createReady(h);
+    await h.manager.close(id);
+    assert.ok(h.store.getSftpSession(id)!.closedAt, 'explicit close must record closedAt');
+    const h2 = new SftpSessionManager({ store: h.store, transport: h.transport });
+    const stale = await h2.recover();
+    assert.equal(stale.some((s) => s.id === id), false, 'a closed session must not be examined for reconnect');
+    h2.dispose();
     await h.manager.dispose();
     await h.fixture.stop();
   });

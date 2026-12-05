@@ -31,6 +31,9 @@ export interface SftpManagerDeps {
    * true. When false, recovery only marks stale sessions as error (pre-reconnect).
    */
   autoReconnect?: boolean;
+  /** Timer primitives; injectable so tests can advance the idle deadline deterministically. */
+  setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
+  clearTimer?: (handle: ReturnType<typeof setTimeout>) => void;
   onCleanup?: (fn: () => void) => void;
 }
 
@@ -68,6 +71,8 @@ export class SftpSessionManager extends EventEmitter {
   private readonly logger: (event: string, data?: Record<string, unknown>) => void;
   private readonly idleTimeoutMs: number;
   private readonly autoReconnect: boolean;
+  private readonly setTimer: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
+  private readonly clearTimer: (handle: ReturnType<typeof setTimeout>) => void;
   private readonly runtimes = new Map<string, SftpRuntime>();
 
   constructor(deps: SftpManagerDeps) {
@@ -79,6 +84,8 @@ export class SftpSessionManager extends EventEmitter {
     this.logger = deps.logger ?? (() => undefined);
     this.idleTimeoutMs = deps.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
     this.autoReconnect = deps.autoReconnect ?? true;
+    this.setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
+    this.clearTimer = deps.clearTimer ?? ((handle) => clearTimeout(handle));
     deps.onCleanup?.(() => this.dispose());
   }
 
@@ -96,7 +103,9 @@ export class SftpSessionManager extends EventEmitter {
    */
   async recover(): Promise<SftpSession[]> {
     const nowMs = this.clock();
-    const stale = this.store.listSftpSessions().filter((s) => s.status !== 'error' && !this.runtimes.has(s.id));
+    // closedAt marks an explicit close or a terminal failure; those rows must not
+    // be reopened on restart (close() leaves status 'ready', so status alone is not enough).
+    const stale = this.store.listSftpSessions().filter((s) => s.status !== 'error' && !s.closedAt && !this.runtimes.has(s.id));
     const markStale = (s: SftpSession): void => {
       const t = this.iso(this.clock());
       this.store.updateSftpSession(s.id, { status: 'error', reason: 'sftp server restarted (stale session)', lastActiveAt: t, closedAt: t });
@@ -266,6 +275,9 @@ export class SftpSessionManager extends EventEmitter {
     rt.lastActiveAt = this.clock();
     const t = this.iso(rt.lastActiveAt);
     this.store.updateSftpSession(id, { lastActiveAt: t, updatedAt: t });
+    // Activity restarts the idle deadline. Without this the timer measured a fixed
+    // session lifetime, so an actively browsed session expired at the timeout mark.
+    this.startIdleTimer(rt, id);
   }
 
   private resolve(id: string, relPath: string): string {
@@ -351,7 +363,7 @@ export class SftpSessionManager extends EventEmitter {
     this.clearIdleTimer(rt);
     // idleTimeoutMs <= 0 disables idle close: keep the detached SFTP session open indefinitely.
     if (this.idleTimeoutMs <= 0) return;
-    const timer = setTimeout(() => {
+    const timer = this.setTimer(() => {
       const current = this.runtimes.get(id);
       if (!current || current.closed || current.status !== 'ready') return;
       current.closed = true;
@@ -370,7 +382,7 @@ export class SftpSessionManager extends EventEmitter {
   }
 
   private clearIdleTimer(rt: SftpRuntime): void {
-    if (rt.idleTimer) { clearTimeout(rt.idleTimer); rt.idleTimer = undefined; }
+    if (rt.idleTimer) { this.clearTimer(rt.idleTimer); rt.idleTimer = undefined; }
   }
 
   dispose(): void {
