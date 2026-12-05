@@ -661,3 +661,18 @@ html[data-host-overlay] .rd-session-tabs { height: var(--host-head-h, var(--app-
 /* The '맨 아래' chip, shown while the view sits up the scrollback. */
 .rd-term-jump { position: absolute; right: 12px; bottom: 12px; z-index: var(--z-header); min-height: 32px; padding: 0 12px; border: 1px solid var(--rd-border-strong); border-radius: 999px; background: color-mix(in srgb, var(--rd-panel) 90%, transparent); color: var(--rd-fg-strong); font-size: 12px; box-shadow: 0 2px 8px var(--rd-shadow); }
 .rd-term-jump:active { transform: scale(0.98); }
+
+/* 2026-12-05 (mobile welcome): the resume-session card plus three host cards
+   must fit one screen — the page scrolled again once a session was resumable.
+   Top-align, tighten the type and margins, and let the host list carry it. */
+@container remote-deck (max-width: 599px) {
+  .rd-welcome { place-content: start; padding: 14px 14px 20px; overflow-y: auto; }
+  .rd-welcome-icon { width: 46px; height: 46px; border-radius: 12px; }
+  .rd-welcome h1 { margin: 10px 0 3px; font-size: 17px; }
+  .rd-welcome p { margin: 0 0 10px; font-size: 12px; }
+  .rd-resume { margin-bottom: 10px; }
+  .rd-resume .rd-resume-note { margin-bottom: 5px; }
+  .rd-welcome-hosts { margin-bottom: 10px; gap: 6px; }
+  .rd-host-card { padding: 9px 12px; }
+  .rd-welcome-actions { margin-bottom: 0; }
+}
