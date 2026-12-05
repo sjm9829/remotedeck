@@ -8,7 +8,9 @@ interface Props {
   id?: string;
   variant?: 'bottom' | 'full' | 'center';
   closeDisabled?: boolean;
-  closeLabel?: string;
+  /** 2026-12-05: a node (an icon) or text. The button always carries
+   *  aria-label="닫기", so an icon close stays accessible. */
+  closeLabel?: ReactNode;
   headerExtra?: ReactNode;
   footer?: ReactNode;
   className?: string;
@@ -97,7 +99,7 @@ export function Sheet({
         <h2>{title}</h2>
         <div className="ui-sheet-head-actions">
           {headerExtra}
-          <button type="button" className="secondary small ui-sheet-close" disabled={closeDisabled} onClick={requestClose}>
+          <button type="button" className="secondary small ui-sheet-close" aria-label="닫기" disabled={closeDisabled} onClick={requestClose}>
             {closeLabel}
           </button>
         </div>

@@ -81,8 +81,16 @@ button.danger, button.icon.danger { color: var(--rd-danger); }
 button.compact, .compact { min-height: 28px; padding: 0 9px; font-size: 12px; }
 button.icon { min-width: 28px; min-height: 28px; padding: 0; background: transparent; }
 button.primary { background: var(--rd-primary); border-color: var(--rd-primary); color: var(--rd-primary-fg); border-radius: 999px; padding-inline: 16px; font-weight: 600; }
-button.primary:hover { background: var(--rd-primary-hover); }
-button.icon:hover { background: var(--rd-hover); }
+@media (hover: hover) {
+  button.primary:hover {
+    background: var(--rd-primary-hover);
+  }
+}
+@media (hover: hover) {
+  button.icon:hover {
+    background: var(--rd-hover);
+  }
+}
 /* Host-row icon buttons (new tab, edit) stay flat on hover: the row itself highlights. */
 .rd-host-list li button.icon { background: transparent; }
 input, select, textarea { min-height: 34px; border: 1px solid var(--rd-border); border-radius: var(--rd-radius); padding: 0 9px; background: var(--rd-input); }
@@ -118,12 +126,20 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 /* The list fills the sidebar so a host can be dropped anywhere below it to leave its folder. */
 .rd-host-list { list-style: none; margin: 0; padding: 0 6px var(--space-3); overflow: auto; flex: 1 1 auto; min-height: 0; }
 .rd-host-list li { display: grid; grid-template-columns: minmax(0, 1fr) 28px 28px; align-items: center; border-radius: var(--radius-10); }
-.rd-host-list li:hover { background: var(--rd-panel); }
+@media (hover: hover) {
+  .rd-host-list li:hover {
+    background: var(--rd-panel);
+  }
+}
 .rd-host-list li[data-selected="true"] { background: var(--rd-panel-2); box-shadow: none; }
 .rd-host-list li[data-archived="true"] { opacity: .65; }
 .rd-host-list li[data-dragging] { opacity: .45; }
 .rd-host-list li.rd-host-empty { display: block; padding: 18px 12px; color: var(--rd-muted); font-size: 12px; text-align: center; }
-.rd-host-list li.rd-host-empty:hover { background: transparent; }
+@media (hover: hover) {
+  .rd-host-list li.rd-host-empty:hover {
+    background: transparent;
+  }
+}
 /* Compact host rows and folders (app-frame nav item: 36px, 10px inset) */
 .rd-host-open { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--control-md); border: 0; background: transparent; padding: 0 10px; text-align: left; }
 .rd-host-led { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; border: 1px solid var(--rd-faint); transition: background-color 160ms, box-shadow 160ms; }
@@ -147,7 +163,12 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 .rd-host-list li.rd-folder { display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: center; margin-top: 2px; }
 .rd-folder-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--control-md); padding: 0 10px; border: 0; background: transparent; color: var(--rd-fg-2); text-align: left; }
 .rd-folder-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
-.rd-folder-head:hover { background: transparent; color: var(--rd-fg); }
+@media (hover: hover) {
+  .rd-folder-head:hover {
+    background: transparent;
+    color: var(--rd-fg);
+  }
+}
 .rd-folder-chevron { display: inline-block; width: 10px; color: var(--rd-faint); font-size: 10px; transition: transform 120ms; }
 .rd-folder-chevron[data-open="true"] { transform: rotate(90deg); }
 .rd-folder-count { margin-left: auto; padding: 0; border-radius: 0; background: transparent; color: var(--rd-faint); font-size: var(--font-12); font-variant-numeric: tabular-nums; }
@@ -168,14 +189,28 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 .rd-session-tabs::-webkit-scrollbar-thumb { background: var(--rd-border-strong); border-radius: 2px; }
 .rd-session-tabs > .rd-drawer-toggle { flex: 0 0 32px; width: 32px; height: 32px; }
 .rd-session-tab { align-self: end; flex: 0 0 auto; height: 34px; display: flex; align-items: stretch; border: 0; border-radius: 10px 10px 0 0; overflow: hidden; background: transparent; color: var(--rd-muted); }
-.rd-session-tab:hover { background: var(--rd-hover); }
+@media (hover: hover) {
+  .rd-session-tab:hover {
+    background: var(--rd-hover);
+  }
+}
 .rd-session-tab[data-active="true"] { background: var(--rd-panel); border-color: var(--rd-border-strong); color: var(--rd-fg-strong); box-shadow: none; }
 .rd-session-tab > button { min-height: 0; border: 0; border-radius: 0; background: transparent; padding: 0 8px 0 11px; }
 /* Kept after .rd-session-tab > button: at equal specificity this hover rule is what
    keeps hovered buttons borderless (the Workbench "layers instead of borders" look). */
-button:hover { border-color: transparent; background: var(--rd-panel-3); }
+@media (hover: hover) {
+  button:hover {
+    border-color: transparent;
+    background: var(--rd-panel-3);
+  }
+}
 .rd-session-tab .close { width: 28px; padding: 0; color: var(--rd-muted); font-size: 16px; }
-.rd-session-tab .close:hover { color: var(--rd-fg-strong); background: var(--rd-hover); }
+@media (hover: hover) {
+  .rd-session-tab .close:hover {
+    color: var(--rd-fg-strong);
+    background: var(--rd-hover);
+  }
+}
 .rd-tab-led { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--rd-faint); margin-right: 7px; }
 .rd-tab-led--connected { background: var(--rd-ok); box-shadow: 0 0 4px color-mix(in srgb, var(--rd-ok) 50%, transparent); }
 .rd-tab-led--connecting { background: var(--rd-warn); animation: rd-pulse 1s ease-in-out infinite; }
@@ -242,9 +277,19 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-split[data-dock="right"][data-ssh-collapsed="true"] .rd-sftp-pane { flex: 1 1 auto; width: auto; height: auto; }
 .rd-split[data-ssh-collapsed="true"] .rd-sftp-pane { flex: 1 1 auto; min-height: 0; max-height: none; }
 .rd-sftp-vdivider { flex: 0 0 6px; width: 6px; cursor: col-resize; background: var(--rd-divider); border-inline: 1px solid var(--rd-border); border-color: var(--rd-border); touch-action: none; }
-.rd-sftp-vdivider:hover, .rd-sftp-vdivider:focus-visible { background: var(--rd-accent); }
+.rd-sftp-vdivider:focus-visible { background: var(--rd-accent); }
+@media (hover: hover) {
+  .rd-sftp-vdivider:hover {
+    background: var(--rd-accent);
+  }
+}
 .rd-divider { flex: 0 0 6px; width: 100%; height: 6px; border-block: 1px solid var(--rd-border); border-color: var(--rd-border); background: var(--rd-divider); cursor: row-resize; touch-action: none; }
-.rd-divider:hover, .rd-divider:focus-visible { background: var(--rd-accent); }
+.rd-divider:focus-visible { background: var(--rd-accent); }
+@media (hover: hover) {
+  .rd-divider:hover {
+    background: var(--rd-accent);
+  }
+}
 /* The SSH terminal stays black in both app themes (see theme.ts). */
 .rd-terminal-pane { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--rd-term-bg); }
 .rd-terminal-wrap { flex: 1 1 auto; min-height: 0; overflow: hidden; background: var(--rd-term-bg); padding: 5px; }
@@ -289,10 +334,22 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-upload { display: inline-flex; align-items: center; border: 1px solid var(--rd-border); border-radius: 5px; background: var(--rd-panel-2); cursor: pointer; }
 .rd-upload input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; pointer-events: none; }
 .rd-tool { position: relative; width: 30px; height: 30px; min-width: 30px; min-height: 30px; display: inline-grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--rd-fg-2); cursor: pointer; }
-.rd-tool:hover:not(:disabled) { background: var(--rd-panel-3); border-color: var(--rd-border); color: var(--rd-fg); }
+@media (hover: hover) {
+  .rd-tool:hover:not(:disabled) {
+    background: var(--rd-panel-3);
+    border-color: var(--rd-border);
+    color: var(--rd-fg);
+  }
+}
 .rd-tool[aria-pressed="true"] { background: var(--rd-selected); color: var(--rd-accent-strong); }
 .rd-upload.rd-tool { border-color: transparent; background: transparent; }
-.rd-upload.rd-tool:hover { background: var(--rd-panel-3); border-color: var(--rd-border); color: var(--rd-fg); }
+@media (hover: hover) {
+  .rd-upload.rd-tool:hover {
+    background: var(--rd-panel-3);
+    border-color: var(--rd-border);
+    color: var(--rd-fg);
+  }
+}
 .rd-tool-group { display: inline-flex; align-items: center; gap: 2px; }
 .rd-tool-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--rd-border); }
 /* Path row: up button + editable path, separate from the tool row below it.
@@ -301,7 +358,12 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-path-input { flex: 1 1 auto; min-width: 0; width: 100%; min-height: 28px; height: 28px; padding: 0 8px; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
 .rd-file-head { display: grid; grid-template-columns: 30px minmax(0, 1fr) 104px 76px 36px; align-items: center; gap: 0; min-height: 28px; padding: 0 6px; border-bottom: 1px solid var(--rd-border); background: var(--rd-panel); }
 .rd-file-th { min-height: 24px; padding: 0 5px; border: 0; background: transparent; color: var(--rd-muted); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; text-align: left; cursor: pointer; }
-.rd-file-th:hover { color: var(--rd-fg); background: transparent; }
+@media (hover: hover) {
+  .rd-file-th:hover {
+    color: var(--rd-fg);
+    background: transparent;
+  }
+}
 .rd-file-th.active { color: var(--rd-accent-strong); }
 .rd-file-th:nth-child(2) { text-align: left; }
 .rd-file-th.rd-col-mtime, .rd-file-th.rd-col-size { text-align: right; }
@@ -310,7 +372,11 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-filelist.is-drop { outline: 2px dashed var(--rd-accent); outline-offset: -4px; background: var(--rd-selected); }
 .rd-filelist.is-drop::after { content: "여기에 놓아 업로드"; position: sticky; bottom: 10px; display: block; text-align: center; color: var(--rd-accent-strong); font-weight: 600; pointer-events: none; }
 .rd-file-row { min-height: 36px; display: grid; grid-template-columns: 30px minmax(0, 1fr) 104px 76px 36px; align-items: center; gap: 0; border-radius: 4px; padding: 0 6px; }
-.rd-file-row:hover { background: var(--rd-hover); }
+@media (hover: hover) {
+  .rd-file-row:hover {
+    background: var(--rd-hover);
+  }
+}
 .rd-file-row[aria-selected="true"] { background: var(--rd-selected); box-shadow: inset 2px 0 var(--rd-accent); }
 .rd-file-row:focus-visible { outline: 2px solid var(--rd-accent); outline-offset: -2px; }
 .rd-file-name { min-width: 0; display: flex; align-items: center; gap: 9px; border: 0; background: transparent; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
@@ -323,7 +389,12 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-row-actions .icon { border: 0; }
 .rd-row-more { width: 30px; height: 30px; min-width: 30px; min-height: 30px; opacity: 0; color: var(--rd-fg-2); background: transparent; }
 .rd-file-row:hover .rd-row-more, .rd-file-row[aria-selected="true"] .rd-row-more, .rd-row-more:focus-visible { opacity: 1; }
-.rd-row-more:hover:not(:disabled) { background: var(--rd-panel-3); border-color: var(--rd-border); }
+@media (hover: hover) {
+  .rd-row-more:hover:not(:disabled) {
+    background: var(--rd-panel-3);
+    border-color: var(--rd-border);
+  }
+}
 .rd-check { display: grid; place-items: center; }
 .rd-check input { width: 15px; height: 15px; min-height: 0; margin: 0; padding: 0; opacity: 0; accent-color: var(--rd-accent); }
 .rd-file-head .rd-check input, .rd-file-head:hover .rd-check input, .rd-file-row:hover .rd-check input,
@@ -370,7 +441,11 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-welcome-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .rd-welcome-hosts { width: min(760px, 100%); margin: 0 0 18px; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .rd-host-card { width: 100%; min-height: 58px; display: flex; align-items: center; gap: 11px; padding: 8px 13px; border-radius: 14px; background: var(--rd-panel); text-align: left; }
-.rd-host-card:hover { background: var(--rd-panel-2); }
+@media (hover: hover) {
+  .rd-host-card:hover {
+    background: var(--rd-panel-2);
+  }
+}
 .rd-host-card-copy { min-width: 0; display: grid; }
 .rd-host-card-copy strong, .rd-host-card-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-host-card-copy strong { color: var(--rd-fg); }
@@ -403,10 +478,20 @@ html[data-host-overlay] .rd-session-tabs {
 /* 2026-12-05: the palette had no visible way out on a phone (Esc needs a
    keyboard, the scrim rim is a few px). The ✕ is part of the input row. */
 .rd-quick-close { flex: 0 0 auto; display: inline-grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--rd-fg-2); cursor: pointer; }
-.rd-quick-close:hover { background: var(--rd-selected); color: var(--rd-fg-strong); }
+@media (hover: hover) {
+  .rd-quick-close:hover {
+    background: var(--rd-selected);
+    color: var(--rd-fg-strong);
+  }
+}
 .rd-quick-list { flex: 1 1 auto; min-height: 0; overflow: auto; list-style: none; margin: 0; padding: 4px; }
 .rd-quick-row { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 4px 9px; border-radius: 8px; cursor: pointer; }
-.rd-quick-row:hover, .rd-quick-row[data-active="true"] { background: var(--rd-selected); }
+.rd-quick-row[data-active="true"] { background: var(--rd-selected); }
+@media (hover: hover) {
+  .rd-quick-row:hover {
+    background: var(--rd-selected);
+  }
+}
 .rd-quick-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-fg-strong); font-weight: 600; }
 .rd-quick-addr { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-muted); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; }
 .rd-quick-row .rd-chip { flex: 0 0 auto; }
@@ -414,7 +499,12 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-quick-hint { flex: 0 0 auto; padding: 8px 12px; border-top: 1px solid var(--rd-border); color: var(--rd-faint); font-size: 11px; }
 .rd-quick-kbd { padding: 1px 6px; border: 1px solid var(--rd-border-strong); border-radius: 5px; background: var(--rd-panel-2); color: var(--rd-fg-2); font-family: inherit; font-size: 10px; line-height: 1.6; }
 .rd-quick-btn { margin-left: auto; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-color: transparent; background: transparent; color: var(--rd-fg-2); font-size: 12px; white-space: nowrap; }
-.rd-quick-btn:hover { background: var(--rd-hover); color: var(--rd-fg-strong); }
+@media (hover: hover) {
+  .rd-quick-btn:hover {
+    background: var(--rd-hover);
+    color: var(--rd-fg-strong);
+  }
+}
 
 /* ---- Terminal connection overlay: translucent scrim + centered card over the
    terminal. The scrim lets clicks through (terminal selection stays possible),
@@ -578,14 +668,30 @@ html[data-host-overlay] .rd-session-tabs {
 }
 .rd-sftp-pane button, .rd-sftp-pane input, .rd-modal-box.light button, .rd-modal-box.light input { font-family: inherit; }
 .rd-sftp-pane button, .rd-modal-box.light button { border-color: #adadad; border-radius: 2px; background: #f0f0f0; color: #1a1a1a; }
-.rd-sftp-pane button:hover:not(:disabled), .rd-modal-box.light button:hover:not(:disabled) { border-color: #0078d4; background: #e5f1fb; }
+@media (hover: hover) {
+  .rd-sftp-pane button:hover:not(:disabled),
+  .rd-modal-box.light button:hover:not(:disabled) {
+    border-color: #0078d4;
+    background: #e5f1fb;
+  }
+}
 .rd-sftp-pane button.primary, .rd-modal-box.light button.primary { border-color: #005a9e; background: #0078d4; color: #fff; }
-.rd-sftp-pane button.primary:hover:not(:disabled), .rd-modal-box.light button.primary:hover:not(:disabled) { background: #106ebe; border-color: #005a9e; }
+@media (hover: hover) {
+  .rd-sftp-pane button.primary:hover:not(:disabled),
+  .rd-modal-box.light button.primary:hover:not(:disabled) {
+    background: #106ebe;
+    border-color: #005a9e;
+  }
+}
 .rd-sftp-pane button.danger, .rd-modal-box.light button.danger { color: #c42b1c; }
 .rd-modal-box.light { border: 1px solid #b4b4b4; border-radius: 4px; background: #fff; box-shadow: 0 10px 36px #0004; }
 .rd-modal-box.light label { color: #1a1a1a; }
 .rd-modal-box.light input { border-color: #7a7a7a; border-radius: 2px; background: #fff; color: #1a1a1a; }
-.rd-modal-box.light input:hover { border-color: #0078d4; }
+@media (hover: hover) {
+  .rd-modal-box.light input:hover {
+    border-color: #0078d4;
+  }
+}
 .rd-modal-box.light .rd-conflict-list { color: #555; }
 .rd-modal:has(.rd-modal-box.light) { background: #00000047; backdrop-filter: none; }
 
@@ -596,33 +702,64 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-sftp-pane .rd-pane-collapse { min-height: 22px; border-color: #c8c8c8; background: #fff; color: #333; }
 .rd-sftp-pane .rd-pane-title .error { color: #c42b1c !important; }
 .rd-sftp-vdivider { background: #e5e5e5; border-inline-color: #d0d0d0; }
-.rd-sftp-vdivider:hover, .rd-sftp-vdivider:focus-visible { background: #0078d4; }
+.rd-sftp-vdivider:focus-visible { background: #0078d4; }
+@media (hover: hover) {
+  .rd-sftp-vdivider:hover {
+    background: #0078d4;
+  }
+}
 
 /* Command / address bar */
 .rd-sftp-pane .rd-file-tools { border-bottom: 1px solid #e0e0e0; background: #f5f6f7; gap: 3px; }
 .rd-sftp-pane .rd-tool { border-radius: 2px; background: transparent; color: #444; border-color: transparent; }
-.rd-sftp-pane .rd-tool:hover:not(:disabled), .rd-sftp-pane .rd-upload.rd-tool:hover { border-color: #cce8ff; background: #e5f3ff; color: #1a1a1a; }
+@media (hover: hover) {
+  .rd-sftp-pane .rd-tool:hover:not(:disabled),
+  .rd-sftp-pane .rd-upload.rd-tool:hover {
+    border-color: #cce8ff;
+    background: #e5f3ff;
+    color: #1a1a1a;
+  }
+}
 .rd-sftp-pane .rd-tool:active:not(:disabled) { background: #cce8ff; border-color: #99d1ff; }
 .rd-sftp-pane .rd-tool[aria-pressed="true"] { border-color: #99d1ff; background: #cce8ff; color: #005a9e; }
 .rd-sftp-pane .rd-tool-sep { background: #d0d0d0; }
 .rd-sftp-pane .rd-path-row { border-bottom: 1px solid #e0e0e0; background: #f5f6f7; }
 .rd-sftp-pane .rd-path-input { min-height: 26px; height: 26px; border: 1px solid #d9d9d9; border-radius: 0; background: #fff; color: #1a1a1a; }
-.rd-sftp-pane .rd-path-input:hover:not(:disabled) { border-color: #7eb4ea; }
+@media (hover: hover) {
+  .rd-sftp-pane .rd-path-input:hover:not(:disabled) {
+    border-color: #7eb4ea;
+  }
+}
 .rd-sftp-pane .rd-path-input:focus-visible { outline: 0; border-color: #0078d4; box-shadow: none; }
 
 /* Details view: column headers with separators, flat rows */
 .rd-sftp-pane .rd-file-head { min-height: 26px; border-bottom: 1px solid #e5e5e5; background: #fff; }
 .rd-sftp-pane .rd-file-th { min-height: 25px; padding: 0 8px; border-radius: 0; color: #1e395b; font-size: 12px; text-transform: none; letter-spacing: 0; text-align: left; background: transparent; border-color: transparent; }
 .rd-sftp-pane .rd-file-th ~ .rd-file-th { border-left: 1px solid #e5e5e5; }
-.rd-sftp-pane .rd-file-th:hover:not(:disabled) { background: #d9ebf9; color: #1e395b; border-color: transparent; border-left-color: #e5e5e5; }
+@media (hover: hover) {
+  .rd-sftp-pane .rd-file-th:hover:not(:disabled) {
+    background: #d9ebf9;
+    color: #1e395b;
+    border-color: transparent;
+    border-left-color: #e5e5e5;
+  }
+}
 .rd-sftp-pane .rd-file-th.active { background: #f1f7fd; color: #1e395b; }
 .rd-sftp-pane .rd-file-th.rd-col-mtime { text-align: left; }
 .rd-sftp-pane .rd-file-th.rd-col-size { text-align: right; }
 .rd-sftp-pane .rd-filelist { padding: 0; background: #fff; }
 .rd-sftp-pane .rd-file-row { border-radius: 0; padding: 0 6px; border: 1px solid transparent; color: #1a1a1a; }
-.rd-sftp-pane .rd-file-row:hover { background: #e5f3ff; }
+@media (hover: hover) {
+  .rd-sftp-pane .rd-file-row:hover {
+    background: #e5f3ff;
+  }
+}
 .rd-sftp-pane .rd-file-row[aria-selected="true"] { background: #cce8ff; border-color: #99d1ff; box-shadow: none; }
-.rd-sftp-pane .rd-file-row[aria-selected="true"]:hover { background: #bfe0fa; }
+@media (hover: hover) {
+  .rd-sftp-pane .rd-file-row[aria-selected="true"]:hover {
+    background: #bfe0fa;
+  }
+}
 .rd-sftp-pane .rd-file-row:focus-visible { outline: 1px dotted #1a1a1a; outline-offset: -2px; }
 .rd-sftp-pane .rd-file-row .meta { color: #444; font-size: 12px; }
 .rd-sftp-pane .rd-col-mtime { text-align: left; padding-left: 8px; }
@@ -634,7 +771,12 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-sftp-pane .rd-file-name path[fill="#52667f"] { fill: #e3e3e3; stroke: #8b8b8b; stroke-width: 1; }
 .rd-sftp-pane .rd-file-sub { color: #6d6d6d; }
 .rd-sftp-pane .rd-row-more { border-radius: 2px; background: transparent; border-color: transparent; color: #555; }
-.rd-sftp-pane .rd-row-more:hover:not(:disabled) { background: #d9ebf9; border-color: transparent; }
+@media (hover: hover) {
+  .rd-sftp-pane .rd-row-more:hover:not(:disabled) {
+    background: #d9ebf9;
+    border-color: transparent;
+  }
+}
 .rd-sftp-pane .rd-check input { accent-color: #0078d4; }
 .rd-sftp-pane .rd-filelist.is-drop { outline: 2px dashed #0078d4; background: #e5f3ff; }
 .rd-sftp-pane .rd-filelist.is-drop::after { color: #005a9e; }
@@ -654,9 +796,19 @@ html[data-host-overlay] .rd-session-tabs {
    (the former dark-theme rules were fully overridden by them). */
 .rd-context-menu { position: fixed; z-index: var(--z-toast); min-width: 176px; padding: 3px 0; border: 1px solid #cfcfcf; border-radius: 2px; background: #f9f9f9; box-shadow: 0 3px 10px #0003; font-family: "Segoe UI", "Malgun Gothic", system-ui, sans-serif; }
 .rd-context-menu button { display: block; width: 100%; min-height: 28px; border: 0; background: transparent; padding: 0 22px 0 28px; border-radius: 0; color: #1a1a1a; font-size: 12px; text-align: left; cursor: pointer; }
-.rd-context-menu button:hover { background: #91c9f7; color: #000; }
+@media (hover: hover) {
+  .rd-context-menu button:hover {
+    background: #91c9f7;
+    color: #000;
+  }
+}
 .rd-context-menu button.danger { color: #c42b1c; }
-.rd-context-menu button.danger:hover { background: #fde7e9; color: #a4262c; }
+@media (hover: hover) {
+  .rd-context-menu button.danger:hover {
+    background: #fde7e9;
+    color: #a4262c;
+  }
+}
 
 /* Desktop (RDP/VNC) pane */
 .rd-desktop { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }

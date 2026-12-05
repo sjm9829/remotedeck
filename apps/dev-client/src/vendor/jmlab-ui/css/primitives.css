@@ -111,8 +111,10 @@
   background: var(--border-soft);
 }
 
-.master-detail-handle:hover::before {
-  background: var(--link);
+@media (hover: hover) {
+  .master-detail-handle:hover::before {
+    background: var(--link);
+  }
 }
 
 .master-detail-handle:focus-visible {
@@ -180,16 +182,31 @@
   gap: 6px;
 }
 
-.segmented-tabs [role="tab"]:hover:not(:disabled) {
-  color: var(--text);
-  background: transparent;
+@media (hover: hover) {
+  .segmented-tabs [role="tab"]:hover:not(:disabled) {
+    color: var(--text);
+    background: transparent;
+  }
 }
 
+/* 2026-12-05: the selected state also names :hover — iOS sticky hover keeps
+   :hover on the freshly tapped tab, and the bare :hover rule (higher
+   specificity) then stripped the pill's white background. */
 .segmented-tabs [role="tab"][aria-selected="true"] {
   background: var(--bg);
   color: var(--text-strong);
   font-weight: 600;
   box-shadow: 0 1px 3px var(--shadow-color);
+}
+.segmented-tabs [role="tab"][aria-selected="true"]:hover:not(:disabled) {
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .segmented-tabs [role="tab"][aria-selected="true"]:hover:not(:disabled) {
+    background: var(--bg);
+    color: var(--text-strong);
+    box-shadow: 0 1px 3px var(--shadow-color);
+  }
 }
 
 /* Compact overflow action menu (...) */
@@ -209,9 +226,11 @@
   color: var(--muted);
 }
 
-.action-menu-trigger:hover:not(:disabled) {
-  background: var(--surface-3);
-  color: var(--text-strong);
+@media (hover: hover) {
+  .action-menu-trigger:hover:not(:disabled) {
+    background: var(--surface-3);
+    color: var(--text-strong);
+  }
 }
 
 .action-menu-list {
@@ -241,8 +260,10 @@
   justify-content: flex-start;
 }
 
-.action-menu-item:hover:not(:disabled) {
-  background: var(--surface-3);
+@media (hover: hover) {
+  .action-menu-item:hover:not(:disabled) {
+    background: var(--surface-3);
+  }
 }
 
 .action-menu-item.danger-item {
@@ -360,7 +381,11 @@ button {
   transition: background 0.15s var(--ease), opacity 0.15s, transform 0.08s;
 }
 
-button:hover:not(:disabled) { background: var(--accent-hover); }
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+}
 button:active:not(:disabled) { transform: scale(0.98); }
 button:disabled { opacity: 0.5; cursor: default; }
 
@@ -370,10 +395,18 @@ button.secondary {
   font-weight: 500;
 }
 
-button.secondary:hover:not(:disabled) { background: var(--surface-3); }
+@media (hover: hover) {
+  button.secondary:hover:not(:disabled) {
+    background: var(--surface-3);
+  }
+}
 
 button.danger { background: var(--danger-fill); color: var(--on-danger); }
-button.danger:hover:not(:disabled) { background: var(--danger-fill-hover); }
+@media (hover: hover) {
+  button.danger:hover:not(:disabled) {
+    background: var(--danger-fill-hover);
+  }
+}
 
 button.small, .button.small {
   min-height: var(--control-sm);
@@ -400,7 +433,11 @@ a.button {
   text-decoration: none;
 }
 
-a.button:hover { background: var(--surface-3); }
+@media (hover: hover) {
+  a.button:hover {
+    background: var(--surface-3);
+  }
+}
 
 .muted { line-height: 1.5; color: var(--muted); }
 .small { font-size: var(--font-12); }
@@ -694,4 +731,8 @@ dialog.ui-sheet--full[open] {
   cursor: pointer;
 }
 
-.toast-action:hover:not(:disabled) { background: color-mix(in srgb, currentColor 14%, transparent); }
+@media (hover: hover) {
+  .toast-action:hover:not(:disabled) {
+    background: color-mix(in srgb, currentColor 14%, transparent);
+  }
+}

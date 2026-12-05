@@ -111,10 +111,12 @@ a.app-nav-item,
   text-overflow: ellipsis;
 }
 
-button.app-nav-item:hover:not(:disabled),
-a.app-nav-item:hover {
-  background: var(--surface);
-  color: var(--text);
+@media (hover: hover) {
+  button.app-nav-item:hover:not(:disabled),
+  a.app-nav-item:hover {
+    background: var(--surface);
+    color: var(--text);
+  }
 }
 
 button.app-nav-item.active,
@@ -221,9 +223,11 @@ a.app-row,
   border-top: 1px solid var(--border-soft);
 }
 
-button.app-row:hover:not(:disabled),
-a.app-row:hover {
-  background: var(--surface);
+@media (hover: hover) {
+  button.app-row:hover:not(:disabled),
+  a.app-row:hover {
+    background: var(--surface);
+  }
 }
 
 button.app-row.active,
