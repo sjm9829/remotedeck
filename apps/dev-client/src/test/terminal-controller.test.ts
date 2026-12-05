@@ -111,7 +111,7 @@ describe('createResizeController', () => {
     const c = createResizeController({
       fit: { fit: () => { fits++; } },
       getSize: () => size,
-      send: (s) => sent.push(s),
+      send: (s) => { sent.push(s); },
       target: {} as Element,
       win,
       ResizeObserverCtor: ro.ctor,
@@ -177,7 +177,7 @@ describe('createResizeController', () => {
     const c = createResizeController({
       fit: { fit: () => { throw new Error('not visible'); } },
       getSize: () => ({ rows: 24, cols: 80 }),
-      send: (s) => sent.push(s),
+      send: (s) => { sent.push(s); },
       target: {} as Element,
       win,
       ResizeObserverCtor: ro.ctor,
@@ -185,6 +185,73 @@ describe('createResizeController', () => {
     c.start();
     c.fitNow();
     expect(sent).toEqual([]);
+    c.dispose();
+  });
+
+  it('retries a geometry frame whose send reported the socket was not open', () => {
+    const sent: Array<{ rows: number; cols: number }> = [];
+    let open = false;
+    const { win, fire } = fakeWindow();
+    const ro = fakeObserver();
+    const c = createResizeController({
+      fit: { fit: () => {} },
+      getSize: () => ({ rows: 24, cols: 80 }),
+      send: (s) => { if (!open) return false; sent.push(s); return true; },
+      target: {} as Element,
+      win,
+      ResizeObserverCtor: ro.ctor,
+    });
+
+    c.start(); // attached later: the initial fit must not mark the size as sent
+    expect(sent).toEqual([]);
+
+    open = true;
+    fire('resize');
+    expect(sent).toEqual([{ rows: 24, cols: 80 }]);
+    c.dispose();
+  });
+
+  it('sendNow() pushes the geometry again even when the size is unchanged', () => {
+    const sent: Array<{ rows: number; cols: number }> = [];
+    const { win } = fakeWindow();
+    const ro = fakeObserver();
+    const c = createResizeController({
+      fit: { fit: () => {} },
+      getSize: () => ({ rows: 24, cols: 80 }),
+      send: (s) => { sent.push(s); return true; },
+      target: {} as Element,
+      win,
+      ResizeObserverCtor: ro.ctor,
+    });
+
+    c.start();
+    expect(sent).toEqual([{ rows: 24, cols: 80 }]);
+
+    c.sendNow(); // a fresh server shell starts at 80x24; attach must resend
+    expect(sent).toEqual([{ rows: 24, cols: 80 }, { rows: 24, cols: 80 }]);
+    c.dispose();
+  });
+
+  it('sendNow() sends after an attach that follows an unsent initial fit', () => {
+    const sent: Array<{ rows: number; cols: number }> = [];
+    let open = false;
+    const { win } = fakeWindow();
+    const ro = fakeObserver();
+    const c = createResizeController({
+      fit: { fit: () => {} },
+      getSize: () => ({ rows: 24, cols: 80 }),
+      send: (s) => { if (!open) return false; sent.push(s); return true; },
+      target: {} as Element,
+      win,
+      ResizeObserverCtor: ro.ctor,
+    });
+
+    c.start();
+    expect(sent).toEqual([]);
+
+    open = true;
+    c.sendNow();
+    expect(sent).toEqual([{ rows: 24, cols: 80 }]);
     c.dispose();
   });
 });

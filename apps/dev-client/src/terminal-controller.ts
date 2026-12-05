@@ -22,8 +22,12 @@ export interface ResizeControllerOptions {
   fit: FitLike;
   /** Current cell size, read at the moment of a fit. */
   getSize: () => Size;
-  /** Send a resize frame to the server. Optional (terminal may not be attached). */
-  send?: (size: Size) => void;
+  /**
+   * Send a resize frame to the server. Optional (terminal may not be attached).
+   * Return false when the frame could not be sent (socket not open); the
+   * controller then keeps the geometry unacknowledged so the next fit retries it.
+   */
+  send?: (size: Size) => boolean | void;
   /** Container observed by the ResizeObserver (the terminal mount element). */
   target: Element;
   /** Injectable for tests; defaults to the global window. */
@@ -37,6 +41,11 @@ export interface ResizeController {
   start(): void;
   /** Fit once (used on tab switch / orientation change). Best-effort. */
   fitNow(): void;
+  /**
+   * Fit and send the geometry even when it equals the last sent one. A fresh
+   * server-side shell starts at 80x24, so every attach must push the real size.
+   */
+  sendNow(): void;
   /** Remove every listener/observer this controller registered. Idempotent. */
   dispose(): void;
 }
@@ -49,6 +58,16 @@ export function createResizeController(opts: ResizeControllerOptions): ResizeCon
   let observer: { observe(target: Element): void; disconnect(): void } | null = null;
   let started = false;
   let last = '';
+
+  /** Push one geometry frame; false means it did not reach the socket. */
+  function sendSize(size: Size): boolean {
+    if (!opts.send) return true;
+    try {
+      return opts.send(size) !== false;
+    } catch {
+      return false; // send failure is non-fatal for layout
+    }
+  }
 
   // Fit, remember the resulting size, and (if attached) push the new geometry.
   function doFit(): void {
@@ -65,14 +84,9 @@ export function createResizeController(opts: ResizeControllerOptions): ResizeCon
     }
     const key = `${size.rows}x${size.cols}`;
     if (key === last) return;
-    last = key;
-    if (opts.send) {
-      try {
-        opts.send(size);
-      } catch {
-        /* send failure is non-fatal for layout */
-      }
-    }
+    // Only acknowledge a size that actually went out: a fit while the socket is
+    // closed must be retried once it opens, not suppressed as a duplicate.
+    if (sendSize(size)) last = key;
   }
 
   const onWinResize = () => doFit();
@@ -94,6 +108,21 @@ export function createResizeController(opts: ResizeControllerOptions): ResizeCon
     doFit();
   }
 
+  function sendNow(): void {
+    try {
+      opts.fit.fit();
+    } catch {
+      return; // hidden pane: keep the last known geometry
+    }
+    let size: Size;
+    try {
+      size = opts.getSize();
+    } catch {
+      return;
+    }
+    if (sendSize(size)) last = `${size.rows}x${size.cols}`;
+  }
+
   function dispose(): void {
     win?.removeEventListener('resize', onWinResize);
     win?.removeEventListener('orientationchange', onWinResize);
@@ -104,5 +133,5 @@ export function createResizeController(opts: ResizeControllerOptions): ResizeCon
     started = false;
   }
 
-  return { start, fitNow, dispose };
+  return { start, fitNow, sendNow, dispose };
 }

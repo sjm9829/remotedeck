@@ -402,7 +402,7 @@ export function App() {
   const history = useMemo(() => hostConnectionHistory(serverSessions), [serverSessions]);
   const mergedRecent = useMemo(() => mergeRecentWithHistory(recent, history), [recent, history]);
   const now = Date.now();
-  const welcomeHosts = welcomeRecentHosts(filterHosts(hosts, '', false), mergedRecent);
+  const welcomeHosts = welcomeRecentHosts(filterHosts(hosts, '', false), mergedRecent, layout === 'mobile' ? 4 : undefined);
   const allFolders = folderNames(hosts);
   const searching = query.trim() !== '';
   const groups = groupHosts(visibleHosts);
