@@ -224,10 +224,12 @@ export function App() {
   // 2026-12-05: with the drawer covering the screen inside the Workbench, the
   // shell's page-switcher button would float over it — tell the shell to step
   // aside until the drawer closes (the contract FrameLab's queue dialog uses).
+  // 2026-12-05 (2nd): the Quick Connect palette covers the screen the same way
+  // (and its own ✕ sits in that corner), so it joins the signal.
   useEffect(() => {
     if (window.parent === window) return;
-    window.parent.postMessage({ type: 'workbench:app-overlay', open: drawerOpen && layout !== 'desktop' }, window.location.origin);
-  }, [drawerOpen, layout]);
+    window.parent.postMessage({ type: 'workbench:app-overlay', open: (drawerOpen && layout !== 'desktop') || quickOpen }, window.location.origin);
+  }, [drawerOpen, layout, quickOpen]);
   useEffect(() => { if (drawerOpen) drawerRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus({ preventScroll: true }); }, [drawerOpen]);
   // Ctrl+K / Cmd+K opens the Quick Connect palette. Inside an xterm the shell owns
   // Ctrl+K (kill-line), so there only Ctrl+Shift+K / Cmd+Shift+K works; when any
