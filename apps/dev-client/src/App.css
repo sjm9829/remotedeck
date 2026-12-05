@@ -442,9 +442,12 @@ html[data-host-overlay] .rd-session-tabs { height: var(--host-head-h, var(--app-
 @container remote-deck (max-width: 599px) {
   .rd-sftp-vdivider { display: none; }
   .rd-sftp-duo { flex-direction: column; }
-  .rd-session-tabs { height: 38px; flex-basis: 38px; padding-inline: 5px; }
+  .rd-session-tabs { height: 48px; flex-basis: 48px; padding-inline: 5px; }
   .rd-session-tab { max-width: 78cqw; }
   .rd-session-tab > button[role="tab"] { max-width: 60cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* 2026-12-05: the bare ⚡ glyph and ☰ read smaller than every other app's
+     header buttons — a phone gets the unified 44px circle with a face. */
+  .rd-quick-btn, .rd-drawer-toggle { width: 44px; height: 44px; min-height: 44px; padding: 0; justify-content: center; border: 1px solid var(--rd-border); border-radius: 999px; background: var(--rd-panel-2); color: var(--rd-fg-strong); }
   /* Phones: one compact toolbar row (name · status · font · reconnect) and no terminal title bar,
      so the terminal keeps its height when the on-screen keyboard is open. */
   .rd-workspace-toolbar { min-height: 0; flex-wrap: nowrap; padding: 3px 7px; gap: 5px; }
