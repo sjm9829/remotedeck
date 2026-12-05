@@ -400,6 +400,10 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-quick-search-icon { display: inline-grid; place-items: center; flex: 0 0 auto; color: var(--rd-muted); }
 .rd-quick-input-row input { flex: 1 1 auto; min-width: 0; min-height: 30px; border: 0; padding: 0; background: transparent; font-size: 14px; }
 .rd-quick-input-row input:focus-visible { outline: 0; box-shadow: none; }
+/* 2026-12-05: the palette had no visible way out on a phone (Esc needs a
+   keyboard, the scrim rim is a few px). The ✕ is part of the input row. */
+.rd-quick-close { flex: 0 0 auto; display: inline-grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--rd-fg-2); cursor: pointer; }
+.rd-quick-close:hover { background: var(--rd-selected); color: var(--rd-fg-strong); }
 .rd-quick-list { flex: 1 1 auto; min-height: 0; overflow: auto; list-style: none; margin: 0; padding: 4px; }
 .rd-quick-row { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 4px 9px; border-radius: 8px; cursor: pointer; }
 .rd-quick-row:hover, .rd-quick-row[data-active="true"] { background: var(--rd-selected); }
@@ -544,6 +548,11 @@ html[data-host-overlay] .rd-session-tabs {
   .rd-folder-head { min-height: 42px; }
   /* Touch devices have no hardware shortcuts: hide the keyboard hints. */
   .rd-quick-hint, .rd-quick-kbd { display: none; }
+  /* 2026-12-05: on a phone the palette is thumb-driven — a 44px ✕, rows that
+     clear 44px, and a real scrim rim wide enough to tap closed. */
+  .rd-quick { padding: 12px; }
+  .rd-quick-close { width: 44px; height: 44px; margin-right: -8px; }
+  .rd-quick-row { min-height: 44px; }
 }
 
 @media (pointer: fine) {

@@ -6,7 +6,7 @@ import type { Host } from '@remotedeck/types';
 import { folderOf } from './host-folders.js';
 import { hostLedLabel, type HostLedStatus } from './host-status.js';
 import { rankQuickConnect, type IsArchivedHost } from './quick-connect.js';
-import { IconPlus, IconSearch } from './icons.js';
+import { IconClose, IconPlus, IconSearch } from './icons.js';
 
 export interface QuickConnectProps {
   hosts: readonly Host[];
@@ -53,7 +53,11 @@ export function QuickConnect({ hosts, recent, statusOf, isArchived, onClose, onS
       onClose();
     }
   };
-  return <div className="rd-modal rd-quick" role="dialog" aria-modal="true" aria-label="빠른 연결" onKeyDown={onKeyDown} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  /* 2026-12-05: closing used to depend on Esc (no keyboard on a phone) or a
+     mousedown on the scrim — on a phone the box fills the sheet and the rim is
+     a few px, so the palette could not be dismissed. A visible ✕ joins the
+     input row and the scrim also closes on click (touch fires click). */
+  return <div className="rd-modal rd-quick" role="dialog" aria-modal="true" aria-label="빠른 연결" onKeyDown={onKeyDown} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="rd-quick-box">
       <div className="rd-quick-input-row">
         <span className="rd-quick-search-icon" aria-hidden="true"><IconSearch size={16} /></span>
@@ -61,6 +65,9 @@ export function QuickConnect({ hosts, recent, statusOf, isArchived, onClose, onS
           aria-activedescendant={results[active] ? `${listId}-opt-${active}` : undefined}
           aria-label="빠른 연결 검색" placeholder="이름 · 주소 · 폴더 · 태그 검색"
           autoComplete="off" spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)} />
+        <button type="button" className="rd-quick-close" aria-label="빠른 연결 닫기" title="닫기 (Esc)" onClick={onClose}>
+          <IconClose size={16} />
+        </button>
       </div>
       <ul id={listId} className="rd-quick-list" role="listbox" aria-label="빠른 연결 결과">
         {results.map((host, index) => {
