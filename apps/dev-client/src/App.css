@@ -190,6 +190,16 @@ button:hover { border-color: transparent; background: var(--rd-panel-3); }
    rule (matched via .host-overlay-bar) supplies min-height and the right-side
    padding for the workbench buttons. */
 html[data-host-overlay] .rd-session-tabs { height: var(--host-head-h, var(--app-bar-h)); flex-basis: var(--host-head-h, var(--app-bar-h)); }
+/* 2026-12-05: the frame starts flush at the top now (the host no longer pads
+   .embed-view), so the app bar carries the inset pad itself and grows to the
+   same box the workbench's own first header line draws. */
+html[data-host-overlay] .rd-session-tabs {
+  height: auto;
+  flex-basis: auto;
+  min-height: var(--host-head-h, var(--app-bar-h));
+  padding-top: max(var(--space-2), var(--safe-top, 0px));
+  padding-bottom: var(--space-2);
+}
 
 /* ---- Workspace: toolbar, target, state pills, trust banner ---- */
 .rd-workspace-stack { flex: 1 1 auto; min-height: 0; position: relative; }
