@@ -1,11 +1,11 @@
 {
   "source": "jmlab-ui",
-  "commit": "df322ab50a389d7e3e4752d9ad51751fe9de5777",
+  "commit": "d0b4ac1d76b3d1c18aa5de529f0e97b02cf73791",
   "dirty": false,
   "files": {
     "check-touch-hover.mjs": "f9e04830dc305225b7dd54a64d4f866fe5f2167d086b0b874153ddab36a6d530",
     "check-vendored.mjs": "059e751bfce6a12f1619957ba0dac0429857bf842e61aa055afa19f4cd40e8d7",
-    "css/app-frame.css": "be75e08b4348488b43d687645dde41144f97caa8f4bf6387c164600477019ca9",
+    "css/app-frame.css": "eea3c644db2bcd9615a54a1b190f3340ed56510f5d3dbe2cb0b557b5d173d8da",
     "css/flat-controls.css": "e66ab2a729a98a8eed24168d4585c1dfa33d4476cd27283ad93c5342fdcb81f7",
     "css/primitives.css": "0c58b40a9508815bac59f2eac87ebcabfaff0e112d5dd26c3e6ef57bc1e096dc",
     "css/tokens.css": "ade84c5ca2f95a3361b27a8843d296f6ba19950688440575011504804a5da046",
