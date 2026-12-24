@@ -1,4 +1,5 @@
 import {useEffect, useRef} from 'react';
+import {Button} from './Button.tsx';
 
 interface Props {
   title: string;
@@ -47,23 +48,22 @@ export function ConfirmDialog({
       <p>{message}</p>
       {detail ? <p className="muted">{detail}</p> : null}
       <div className={`job-actions${secondaryAction ? ' wrap' : ''}`}>
-        <button type="button" className="secondary" autoFocus disabled={busy} onClick={() => dialog.current?.close()}>
+        <Button autoFocus disabled={busy} onClick={() => dialog.current?.close()}>
           {cancelLabel}
-        </button>
+        </Button>
         {secondaryAction ? (
-          <button type="button" className="secondary" disabled={busy}
+          <Button disabled={busy}
             onClick={() => void secondaryAction.onClick()}>
             {secondaryAction.label}
-          </button>
+          </Button>
         ) : null}
-        <button
-          type="button"
-          className={danger ? 'danger' : undefined}
+        <Button
+          variant={danger ? 'danger-solid' : 'primary'}
           disabled={busy}
           onClick={() => void onConfirm()}
         >
           {confirmLabel}
-        </button>
+        </Button>
       </div>
     </dialog>
   );

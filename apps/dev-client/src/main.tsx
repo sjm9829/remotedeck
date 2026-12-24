@@ -5,6 +5,7 @@ import '@xterm/xterm/css/xterm.css';
 import './vendor/jmlab-ui/css/tokens.css';
 import './vendor/jmlab-ui/css/primitives.css';
 import './vendor/jmlab-ui/css/app-frame.css';
+import './vendor/jmlab-ui/css/controls.css';
 import './App.css';
 import './vendor/jmlab-ui/css/flat-controls.css';
 import { initTheme } from './theme.js';

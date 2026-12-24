@@ -3,6 +3,7 @@
 
 import type { Host } from '@remotedeck/types';
 import { relativeTimeKo, type ResumableSession } from './session-history.js';
+import { Button } from './vendor/jmlab-ui/react/Button.js';
 
 export function ResumeSessions({ items, now, busyId = null, onResume, onClose }: {
   items: ResumableSession<Host>[];
@@ -22,8 +23,8 @@ export function ResumeSessions({ items, now, busyId = null, onResume, onClose }:
           <span className={`rd-host-led rd-host-led--${detached ? 'connecting' : 'connected'}`} aria-hidden="true" />
           <span className="rd-resume-copy"><strong>{host.name}</strong><small>{host.username}@{host.hostname}:{host.port}</small></span>
           <span className="rd-resume-when">{detached ? '끊김' : '열린 화면 없음'} · {relativeTimeKo(Date.parse(session.updatedAt), now)}</span>
-          <button className="primary compact" aria-label={`${host.name} 세션 이어서 열기`} disabled={busyId === session.id} onClick={() => onResume({ session, host })}>이어서 열기</button>
-          <button className="compact" aria-label={`${host.name} 세션 종료`} disabled={busyId === session.id} onClick={() => onClose({ session, host })}>종료</button>
+          <Button variant="primary" size="sm" aria-label={`${host.name} 세션 이어서 열기`} disabled={busyId === session.id} onClick={() => onResume({ session, host })}>이어서 열기</Button>
+          <Button size="sm" aria-label={`${host.name} 세션 종료`} disabled={busyId === session.id} onClick={() => onClose({ session, host })}>종료</Button>
         </li>;
       })}
     </ul>

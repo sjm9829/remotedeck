@@ -1,0 +1,102 @@
+/* Shared controls (2026-12-24): the buttons, search field, select and menu
+   surface every embedded app uses, drawn to match the Workbench's UiButton
+   and fields. React apps render them through react/Button.tsx and
+   react/Field.tsx; static apps write the classes by hand.
+
+   Load this file after app-frame.css and before the app's own CSS.
+   Sizes are single-class rules so an app's layout class can still adjust
+   them; colours are double-class rules so no element-level rule repaints
+   them. flat-controls.css skips .ui-btn. */
+
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  box-sizing: border-box;
+  min-height: var(--control-md);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-7);
+  font: inherit;
+  font-size: var(--font-13);
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ui-btn svg { flex: none; }
+.ui-btn:disabled { opacity: 0.5; cursor: default; }
+
+.ui-btn--sm {
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  font-size: var(--font-12);
+}
+.ui-btn--icon {
+  width: var(--control-md);
+  min-width: var(--control-md);
+  padding: 0;
+}
+.ui-btn--icon.ui-btn--sm {
+  width: var(--control-sm);
+  min-width: var(--control-sm);
+}
+
+.ui-btn.ui-btn--primary { background: var(--primary-bg); color: var(--primary-text); font-weight: 600; }
+.ui-btn.ui-btn--secondary { background: var(--surface-2); color: var(--text); }
+.ui-btn.ui-btn--ghost { background: transparent; color: var(--text-strong); }
+.ui-btn.ui-btn--danger { background: var(--surface-2); color: var(--danger-text); }
+.ui-btn.ui-btn--danger-solid { background: var(--danger-fill); color: var(--on-danger); font-weight: 600; }
+.ui-btn.ui-btn--link { min-height: 0; padding: 0; background: transparent; color: var(--link); }
+
+/* A header button is flat; only the primary action keeps its fill. */
+.pane-header .ui-btn:not(.ui-btn--link) { min-height: 32px; }
+.pane-header .ui-btn.ui-btn--icon { width: 32px; min-width: 32px; padding: 0; }
+.pane-header .ui-btn.ui-btn--secondary { background: transparent; color: var(--text-strong); }
+
+/* A toggled button uses the one selection mark. */
+.ui-btn.is-active:not(.ui-btn--link) { background: var(--selected-bg); color: var(--text-strong); font-weight: 600; }
+
+@media (hover: hover) {
+  .ui-btn.ui-btn--primary:hover:not(:disabled) { background: var(--primary-bg-hover); }
+  .ui-btn.ui-btn--secondary:hover:not(:disabled):not(.is-active),
+  .ui-btn.ui-btn--danger:hover:not(:disabled) { background: var(--surface-3); }
+  .ui-btn.ui-btn--ghost:hover:not(:disabled):not(.is-active),
+  .pane-header .ui-btn.ui-btn--secondary:hover:not(:disabled):not(.is-active) { background: var(--surface-2); }
+  .ui-btn.ui-btn--danger-solid:hover:not(:disabled) { background: var(--danger-fill-hover); }
+  .ui-btn.ui-btn--link:hover:not(:disabled) { background: transparent; text-decoration: underline; }
+  .ui-btn.is-active:hover:not(:disabled):not(.ui-btn--link) { background: var(--selected-bg); }
+}
+.ui-btn:active:not(:disabled) { opacity: 0.9; }
+
+/* Search field and select: borderless layer, 1px focus ring. */
+input.app-search,
+select.app-select {
+  border: 0;
+  background-color: var(--glass-surface-strong);
+  box-shadow: var(--shadow-card), inset 0 1px 0 var(--glass-highlight);
+}
+input.app-search:focus-visible,
+select.app-select:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 1px var(--focus-border), var(--shadow-card), inset 0 1px 0 var(--glass-highlight);
+}
+
+@media (max-width: 767px) {
+  .ui-btn:not(.ui-btn--link),
+  .pane-header .ui-btn:not(.ui-btn--link) { min-height: var(--control-lg); }
+  .ui-btn--icon,
+  .ui-btn--icon.ui-btn--sm,
+  .pane-header .ui-btn.ui-btn--icon { width: var(--control-lg); min-width: var(--control-lg); }
+  .ui-btn--link { min-height: var(--control-sm); }
+  /* 16px keeps iOS from zooming the page when the field takes focus. */
+  input.app-search,
+  select.app-select { font-size: var(--font-input-touch); }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  input.app-search,
+  select.app-select { background-color: var(--surface-2); }
+}

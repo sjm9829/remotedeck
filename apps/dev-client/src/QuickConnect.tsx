@@ -7,6 +7,7 @@ import { folderOf } from './host-folders.js';
 import { hostLedLabel, type HostLedStatus } from './host-status.js';
 import { rankQuickConnect, type IsArchivedHost } from './quick-connect.js';
 import { IconClose, IconPlus, IconSearch } from './icons.js';
+import { Button } from './vendor/jmlab-ui/react/Button.js';
 
 export interface QuickConnectProps {
   hosts: readonly Host[];
@@ -65,9 +66,9 @@ export function QuickConnect({ hosts, recent, statusOf, isArchived, onClose, onS
           aria-activedescendant={results[active] ? `${listId}-opt-${active}` : undefined}
           aria-label="빠른 연결 검색" placeholder="이름 · 주소 · 폴더 · 태그 검색"
           autoComplete="off" spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)} />
-        <button type="button" className="rd-quick-close" aria-label="빠른 연결 닫기" title="닫기 (Esc)" onClick={onClose}>
+        <Button className="rd-quick-close" type="button" aria-label="빠른 연결 닫기" title="닫기 (Esc)" onClick={onClose}>
           <IconClose size={16} />
-        </button>
+        </Button>
       </div>
       <ul id={listId} className="rd-quick-list" role="listbox" aria-label="빠른 연결 결과">
         {results.map((host, index) => {
@@ -83,7 +84,7 @@ export function QuickConnect({ hosts, recent, statusOf, isArchived, onClose, onS
             {folder && <span className="rd-chip">{folder}</span>}
           </li>;
         })}
-        {results.length === 0 && <li className="rd-quick-empty">일치하는 호스트가 없습니다<button type="button" className="compact" onClick={onAddHost}><IconPlus size={14} />새 호스트 추가</button></li>}
+        {results.length === 0 && <li className="rd-quick-empty">일치하는 호스트가 없습니다<Button size="sm" type="button" onClick={onAddHost}><IconPlus size={14} />새 호스트 추가</Button></li>}
       </ul>
       <div className="rd-quick-hint">↑↓ 이동 · Enter 열기 · Ctrl+Enter 새 탭 · Esc 닫기</div>
     </div>

@@ -69,25 +69,17 @@
 html, body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--bg-ambient); color: var(--rd-fg); }
 body, button, input, select, textarea { font: 13px/1.35 Pretendard, ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
 button, input, select, textarea { color: var(--rd-fg); }
-button { border: 1px solid transparent; border-radius: var(--rd-radius); min-height: 32px; padding: 0 11px; cursor: pointer; font-weight: 500; transition: background-color 120ms, color 120ms; }
+button:where(:not(.ui-btn)) { border: 1px solid transparent; border-radius: var(--rd-radius); min-height: 32px; padding: 0 11px; cursor: pointer; font-weight: 500; transition: background-color 120ms, color 120ms; }
 /* flat-controls.css loads after this file, so the fills it flattens at
    element level are re-established here with a .rd-root + :not guard.
    RemoteDeck renders everything (modals and context menu included) inside
    .rd-root, so the guard covers the whole app. */
-.rd-root button:not([data-glass-host]) { background: var(--rd-panel-2); }
-.rd-root button.primary:not([data-glass-host]) { background: var(--rd-primary); border: 0; color: var(--rd-primary-fg); border-radius: var(--radius-7); padding-inline: 16px; font-weight: 600; }
-/* Ghost buttons (flat contract): rows, tools, tabs, icon buttons keep no fill
-   and fg-2 text; equal specificity but later in this file than the guard. */
-.rd-root button.icon:not([data-glass-host]),
+.rd-root button:where(:not(.ui-btn)):not([data-glass-host]) { background: var(--rd-panel-2); }
+/* Ghost contract (flat-controls): rows, tabs and column heads keep no fill;
+   the shared .ui-btn paints the controls that use it. */
 .rd-root button.rd-host-open:not([data-glass-host]),
 .rd-root button.rd-folder-head:not([data-glass-host]),
-.rd-root button.rd-tool:not([data-glass-host]),
-.rd-root button.rd-upload.rd-tool:not([data-glass-host]),
 .rd-root button.rd-file-th:not([data-glass-host]),
-.rd-root button.rd-row-more:not([data-glass-host]),
-.rd-root button.rd-quick-close:not([data-glass-host]),
-.rd-root button.rd-quick-btn:not([data-glass-host]),
-.rd-root button.rd-archive-toggle:not([data-glass-host]),
 .rd-root .rd-session-tab:not([data-glass-host]) > button,
 .rd-root .rd-session-tab .close:not([data-glass-host]),
 .rd-root .rd-mobile-segments button:not([data-glass-host]) { background: transparent; color: var(--rd-fg-2); }
@@ -96,24 +88,10 @@ button { border: 1px solid transparent; border-radius: var(--rd-radius); min-hei
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [role="separator"]:focus-visible { outline: 2px solid var(--rd-accent-strong); outline-offset: 1px; }
 /* Borderless glass inputs (2026-12-20): the layer + shadow draws the boundary
    instead of a 1px border; focus is a 1px focus ring. */
-input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 0; box-shadow: var(--shadow-card), inset 0 1px 0 var(--glass-highlight), 0 0 0 1px var(--focus-border); }
-button:disabled { opacity: .48; cursor: not-allowed; }
-button.danger, button.icon.danger { color: var(--rd-danger); }
-button.compact, .compact { min-height: 28px; padding: 0 9px; font-size: 12px; }
-button.icon { min-width: 28px; min-height: 28px; padding: 0; }
-@media (hover: hover) {
-  button.primary:hover {
-    background: var(--rd-primary-hover);
-  }
-}
-@media (hover: hover) {
-  button.icon:hover {
-    background: var(--rd-hover);
-  }
-}
-/* Host-row icon buttons (new tab, edit) stay flat on hover: the row itself highlights. */
-.rd-host-list li button.icon { background: transparent; }
-input, select, textarea { min-height: 34px; border: 0; border-radius: var(--rd-radius); padding: 0 9px; background: var(--rd-input); box-shadow: var(--shadow-card), inset 0 1px 0 var(--glass-highlight); -webkit-backdrop-filter: blur(var(--glass-blur)); backdrop-filter: blur(var(--glass-blur)); }
+input:focus-visible, select:where(:not(.app-select)):focus-visible, textarea:focus-visible { outline: 0; box-shadow: var(--shadow-card), inset 0 1px 0 var(--glass-highlight), 0 0 0 1px var(--focus-border); }
+button:where(:not(.ui-btn)):disabled { opacity: .48; cursor: not-allowed; }
+button:where(:not(.ui-btn)).danger { color: var(--rd-danger); }
+input, select:where(:not(.app-select)), textarea { min-height: 34px; border: 0; border-radius: var(--rd-radius); padding: 0 9px; background: var(--rd-input); box-shadow: var(--shadow-card), inset 0 1px 0 var(--glass-highlight); -webkit-backdrop-filter: blur(var(--glass-blur)); backdrop-filter: blur(var(--glass-blur)); }
 textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 
 /* ---- Shell: root frame, dev bar, sidebar (host list, folders) ---- */
@@ -142,9 +120,7 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 .rd-host-key-legend .rd-host-led { margin-left: 4px; }
 .rd-host-key-legend .rd-host-led:first-child { margin-left: 0; }
 .rd-host-key-legend small { margin-left: auto; color: var(--rd-faint); font-size: 9px; }
-.rd-archive-toggle { flex: 0 0 auto; min-height: 28px; margin: 0 var(--space-3) var(--space-3); border-style: dashed; border-radius: 999px; color: var(--rd-muted); background: transparent; font-size: 11px; }
-.rd-archive-toggle[aria-pressed="true"] { color: var(--rd-fg); border-color: var(--rd-border-strong); background: var(--rd-panel-2); }
-button.rd-archive-toggle[aria-pressed="true"]:not([data-glass-host]) { color: var(--rd-fg); border-color: var(--rd-border-strong); background: var(--rd-panel-2); }
+.rd-archive-toggle { flex: 0 0 auto; margin: 0 var(--space-3) var(--space-3); }
 /* The list fills the sidebar so a host can be dropped anywhere below it to leave its folder. */
 .rd-host-list { list-style: none; margin: 0; padding: 0 6px var(--space-3); overflow: auto; flex: 1 1 auto; min-height: 0; }
 .rd-host-list li { display: grid; grid-template-columns: minmax(0, 1fr) 28px 28px; align-items: center; border-radius: var(--radius-10); }
@@ -355,15 +331,7 @@ html[data-host-overlay] .rd-session-tabs {
 /* .rd-upload stays before .rd-tool: at equal specificity .rd-tool's inline-grid must win. */
 .rd-upload { display: inline-flex; align-items: center; border: 1px solid var(--rd-border); border-radius: 5px; background: var(--rd-panel-2); cursor: pointer; }
 .rd-upload input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; pointer-events: none; }
-.rd-tool { position: relative; width: 30px; height: 30px; min-width: 30px; min-height: 30px; display: inline-grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--rd-fg-2); cursor: pointer; }
-@media (hover: hover) {
-  .rd-tool:hover:not(:disabled) {
-    background: var(--rd-panel-3);
-    border-color: var(--rd-border);
-    color: var(--rd-fg);
-  }
-}
-.rd-tool[aria-pressed="true"] { background: var(--rd-selected); color: var(--rd-accent-strong); }
+.rd-root .rd-tool { position: relative; width: 30px; height: 30px; min-width: 30px; min-height: 30px; display: inline-grid; place-items: center; padding: 0; }
 .rd-upload.rd-tool { border-color: transparent; background: transparent; }
 @media (hover: hover) {
   .rd-upload.rd-tool:hover {
@@ -429,7 +397,7 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-status-actions { display: flex; flex: 0 0 auto; gap: 4px; }
 .rd-status-busy.is-busy { color: var(--rd-warn); }
 .rd-sftp-error { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 6px 5px 10px; border-bottom: 1px solid var(--rd-danger-border); background: var(--rd-danger-bg); color: var(--rd-danger-fg); font-size: 12px; overflow-wrap: anywhere; }
-.rd-sftp-error .icon { flex: 0 0 auto; min-width: 26px; min-height: 26px; color: inherit; }
+.rd-sftp-error .ui-btn { flex: 0 0 auto; width: 26px; min-width: 26px; height: 26px; min-height: 26px; color: inherit; }
 
 /* ---- Modals and forms ---- */
 .rd-modal { position: fixed; inset: 0; z-index: calc(var(--z-toast) - 10); display: grid; place-items: center; padding: 24px; background: var(--rd-scrim); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
@@ -440,8 +408,9 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-modal-title { margin-bottom: 16px; font-size: 17px; font-weight: 600; color: var(--rd-fg-strong); }
 .rd-modal-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 16px; }
 .rd-modal-actions .rd-modal-delete { margin-right: auto; }
-.rd-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.rd-form-grid label, .rd-modal-box.small label { display: grid; gap: 5px; color: var(--rd-fg-2); font-size: 12px; }
+.rd-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.rd-form-grid label, .rd-modal-box.small label { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 5px; color: var(--rd-fg-2); font-size: 12px; }
+.rd-form-grid input:not([type="checkbox"]), .rd-credential-fields input:not([type="checkbox"]) { width: 100%; min-width: 0; }
 .rd-form-grid .span-2 { grid-column: 1 / -1; }
 .rd-form-grid label.rd-archive-check { display: flex; align-items: center; gap: 8px; color: var(--rd-fg-2); }
 .rd-archive-check input { min-height: 0; }
@@ -449,7 +418,7 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-inline-error { color: var(--rd-danger); overflow-wrap: anywhere; }
 .rd-new-credential-toggle { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: var(--rd-fg-2); font-size: 12px; }
 .rd-new-credential-toggle input { min-height: 0; }
-.rd-credential-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 0; padding: 12px; border: 1px solid var(--rd-border); border-radius: 6px; }
+.rd-credential-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0 0; padding: 12px; border: 1px solid var(--rd-border); border-radius: 6px; }
 .rd-credential-fields legend { padding: 0 5px; color: var(--rd-muted); font-size: 11px; }
 .rd-credential-fields label { display: grid; gap: 5px; color: var(--rd-fg-2); font-size: 12px; }
 .rd-credential-fields .span-2 { grid-column: 1 / -1; }
@@ -460,12 +429,12 @@ html[data-host-overlay] .rd-session-tabs {
    menu fall back to solid token surfaces instead of translucency. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .rd-dev, .rd-hosts, .rd-session-tabs, .rd-workspace-toolbar, .rd-modal-box, .rd-context-menu { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  input, select, textarea { background: var(--surface-2); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  input, select:where(:not(.app-select)), textarea { background: var(--surface-2); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .rd-dev, .rd-hosts, .rd-session-tabs, .rd-workspace-toolbar, .rd-modal-box, .rd-context-menu { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .rd-search { background: var(--surface-2); }
-  input, select, textarea { background: var(--surface-2); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  input, select:where(:not(.app-select)), textarea { background: var(--surface-2); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .rd-modal { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
@@ -513,13 +482,7 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-quick-input-row input:focus-visible { outline: 0; box-shadow: none; }
 /* 2026-12-05: the palette had no visible way out on a phone (Esc needs a
    keyboard, the scrim rim is a few px). The ✕ is part of the input row. */
-.rd-quick-close { flex: 0 0 auto; display: inline-grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--rd-fg-2); cursor: pointer; }
-@media (hover: hover) {
-  .rd-quick-close:hover {
-    background: var(--rd-selected);
-    color: var(--rd-fg-strong);
-  }
-}
+.rd-root .rd-quick-close { flex: 0 0 auto; width: 30px; height: 30px; }
 .rd-quick-list { flex: 1 1 auto; min-height: 0; overflow: auto; list-style: none; margin: 0; padding: 4px; }
 .rd-quick-row { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 4px 9px; border-radius: 8px; cursor: pointer; }
 .rd-quick-row[data-active="true"] { background: var(--rd-selected); }
@@ -534,13 +497,6 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-quick-empty { display: grid; justify-items: center; gap: 10px; padding: 26px 12px; color: var(--rd-muted); font-size: 12px; text-align: center; }
 .rd-quick-hint { flex: 0 0 auto; padding: 8px 12px; border-top: 1px solid var(--rd-border); color: var(--rd-faint); font-size: 11px; }
 .rd-quick-kbd { padding: 1px 6px; border: 1px solid var(--rd-border-strong); border-radius: 5px; background: var(--rd-panel-2); color: var(--rd-fg-2); font-family: inherit; font-size: 10px; line-height: 1.6; }
-.rd-quick-btn { margin-left: auto; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-color: transparent; background: transparent; color: var(--rd-fg-2); font-size: 12px; white-space: nowrap; }
-@media (hover: hover) {
-  .rd-quick-btn:hover {
-    background: var(--rd-hover);
-    color: var(--rd-fg-strong);
-  }
-}
 
 /* ---- Terminal connection overlay: translucent scrim + centered card over the
    terminal. The scrim lets clicks through (terminal selection stays possible),
@@ -564,7 +520,7 @@ html[data-host-overlay] .rd-session-tabs {
 
 /* ---- Responsive: tablet drawer (container ≤899px) ---- */
 @container remote-deck (max-width: 899px) {
-  .rd-drawer-toggle { display: inline-grid; place-items: center; flex: 0 0 32px; }
+  .rd-drawer-toggle { flex: 0 0 auto; }
   .rd-main { position: relative; display: block; }
   .rd-hosts { position: absolute; z-index: calc(var(--z-popover) + 10); inset: 0 auto 0 0; width: min(290px, 82cqw); border-right-color: var(--rd-border-strong); box-shadow: 12px 0 35px var(--rd-shadow); transform: translateX(-105%); visibility: hidden; transition: transform 160ms ease, visibility 160ms; }
   .rd-hosts[data-open="true"] { transform: translateX(0); visibility: visible; }
@@ -582,13 +538,14 @@ html[data-host-overlay] .rd-session-tabs {
 @container remote-deck (max-width: 599px) {
   .rd-sftp-vdivider { display: none; }
   .rd-sftp-duo { flex-direction: column; }
+  .rd-search { height: var(--control-lg); flex: 0 0 var(--control-lg); }
   .rd-session-tabs { height: 48px; flex-basis: 48px; padding-inline: 5px; }
   .rd-session-tab { max-width: 78cqw; }
   .rd-session-tab > button[role="tab"] { max-width: 60cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* 2026-12-05: the bare ⚡ glyph and ☰ read smaller than every other app's
      header buttons — a phone gets the unified 44px circle with a face.
      2026-12-21: flat transparent like Workbench/Inkwell/PostDesk header icons. */
-  .rd-quick-btn, .rd-drawer-toggle { width: 44px; height: 44px; min-height: 44px; padding: 0; justify-content: center; border: 0; border-radius: 999px; background: transparent; color: var(--rd-fg-strong); }
+  .rd-drawer-toggle { width: 44px; height: 44px; }
   /* Phones: one compact toolbar row (name · status · font · reconnect) and no terminal title bar,
      so the terminal keeps its height when the on-screen keyboard is open. */
   .rd-workspace-toolbar { min-height: 0; flex-wrap: nowrap; padding: 3px 7px; gap: 5px; }
@@ -599,7 +556,7 @@ html[data-host-overlay] .rd-session-tabs {
   .rd-clip-controls { display: none; }
   .rd-textview-text { height: 50vh; font-size: 16px; }
   .rd-terminal-title { display: none; }
-  .rd-workspace-toolbar button { padding-inline: 7px; min-height: 28px; }
+  .rd-workspace-toolbar button:not(.ui-btn--icon) { padding-inline: 7px; min-height: 28px; }
   .rd-mobile-segments { display: grid; grid-template-columns: 1fr 1fr; flex: 0 0 auto; padding: 3px 4px; gap: 4px; border-radius: var(--radius-pill); border-bottom: 1px solid var(--rd-border); background: var(--glass-surface); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); backdrop-filter: blur(var(--glass-blur)) saturate(140%); }
   .rd-mobile-segments button { min-height: 30px; border-color: transparent; background: transparent; border-radius: 8px; }
   .rd-mobile-segments button[aria-selected="true"] { border-color: transparent; background: var(--rd-panel-2); color: var(--rd-fg-strong); box-shadow: none; }
@@ -626,7 +583,9 @@ html[data-host-overlay] .rd-session-tabs {
   .rd-file-tools { padding: 3px 4px; }
   .rd-modal { padding: 8px; align-items: end; }
   .rd-modal-box { width: 100%; max-height: calc(100dvh - 16px); border-radius: 16px 16px 8px 8px; padding-bottom: max(18px, var(--safe-bottom)); }
-  .rd-form-grid, .rd-credential-fields { grid-template-columns: 1fr; }
+  .rd-form-grid, .rd-credential-fields { grid-template-columns: minmax(0, 1fr); }
+  /* One field size next to app-select; 16px also keeps iOS from zooming. */
+  .rd-form-grid input:not([type="checkbox"]), .rd-credential-fields input:not([type="checkbox"]) { min-height: var(--control-lg); font-size: var(--font-input-touch); }
   .rd-form-grid .span-2, .rd-credential-fields .span-2 { grid-column: 1; }
   .rd-row-actions { visibility: visible; }
   /* Phones: the palette hugs the top of the screen, the input stays above the
@@ -635,7 +594,6 @@ html[data-host-overlay] .rd-session-tabs {
   .rd-quick-box { width: 100%; max-height: calc(100dvh - 16px); }
   .rd-quick-input-row input { font-size: 16px; }
   .rd-quick-row { min-height: 44px; }
-  .rd-quick-btn .rd-quick-btn-label, .rd-quick-btn .rd-quick-kbd { display: none; }
   /* Phones: resume rows wrap — the copy keeps its line, the timestamp drops under
      it and the two actions share the remaining width. */
   .rd-resume-row { flex-wrap: wrap; }
@@ -644,14 +602,13 @@ html[data-host-overlay] .rd-session-tabs {
   /* With no session tabs the app bar shows the title next to the drawer toggle;
      the quick-connect button moves to the right (left of the host-overlay pad). */
   .rd-tabs-title { display: inline; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-15); color: var(--rd-fg-strong); font-weight: 600; }
-  .rd-quick-btn { margin-left: auto; }
   .rd-tabs-hint { display: none; }
 }
 
 /* Touch devices have no hover: keep every row action reachable with comfortable targets. */
 @media (pointer: coarse) {
   .rd-host-edit { visibility: visible; }
-  button.icon { min-width: 40px; min-height: 40px; }
+  .rd-host-list .ui-btn--icon, .rd-row-more.ui-btn--icon, .rd-host-status .ui-btn--icon { width: 40px; min-width: 40px; min-height: 40px; }
   .rd-host-list li { grid-template-columns: minmax(0, 1fr) 40px 40px; }
   .rd-host-open { min-height: 48px; }
   .rd-resume button { min-height: 40px; }
@@ -677,7 +634,7 @@ html[data-host-overlay] .rd-session-tabs {
   .rd-file-row .meta { display: none; }
   .rd-file-sub { display: block; }
   .rd-check input, .rd-row-more { opacity: 1; }
-  .rd-tool { width: 38px; height: 38px; }
+  .rd-root .rd-tool { width: 38px; height: 38px; }
   .rd-folder-edit { visibility: visible; }
   .rd-folder-head { min-height: 42px; }
   /* Touch devices have no hardware shortcuts: hide the keyboard hints. */
@@ -685,7 +642,7 @@ html[data-host-overlay] .rd-session-tabs {
   /* 2026-12-05: on a phone the palette is thumb-driven — a 44px ✕, rows that
      clear 44px, and a real scrim rim wide enough to tap closed. */
   .rd-quick { padding: 12px; }
-  .rd-quick-close { width: 44px; height: 44px; margin-right: -8px; }
+  .rd-root .rd-quick-close { width: 44px; height: 44px; margin-right: -8px; }
   .rd-quick-row { min-height: 44px; }
 }
 
@@ -703,23 +660,14 @@ html[data-host-overlay] .rd-session-tabs {
    The former Windows Explorer light palette (raw hex + Segoe UI) is gone;
    every color comes from tokens.css, so the pane follows the app's dark /
    light theme. ---- */
-.rd-sftp-pane button, .rd-modal-box.light button { background: var(--rd-panel-2); color: var(--rd-fg); }
+.rd-sftp-pane button:where(:not(.ui-btn)), .rd-modal-box.light button:where(:not(.ui-btn)) { background: var(--rd-panel-2); color: var(--rd-fg); }
 @media (hover: hover) {
-  .rd-sftp-pane button:hover:not(:disabled),
-  .rd-modal-box.light button:hover:not(:disabled) {
+  .rd-sftp-pane button:where(:not(.ui-btn)):hover:not(:disabled),
+  .rd-modal-box.light button:where(:not(.ui-btn)):hover:not(:disabled) {
     border-color: var(--rd-accent);
     background: var(--info-tint);
   }
 }
-.rd-sftp-pane button.primary, .rd-modal-box.light button.primary { border-color: var(--rd-primary); background: var(--rd-primary); color: var(--rd-primary-fg); }
-@media (hover: hover) {
-  .rd-sftp-pane button.primary:hover:not(:disabled),
-  .rd-modal-box.light button.primary:hover:not(:disabled) {
-    background: var(--rd-primary-hover);
-    border-color: var(--rd-primary-hover);
-  }
-}
-.rd-sftp-pane button.danger, .rd-modal-box.light button.danger { color: var(--rd-danger); }
 .rd-modal-box.light label { color: var(--rd-fg); }
 .rd-modal-box.light .rd-conflict-list { color: var(--rd-muted); }
 
@@ -762,25 +710,18 @@ html[data-host-overlay] .rd-session-tabs {
 
 /* Status bar, banners */
 .rd-sftp-pane .rd-file-status { min-height: 26px; background: var(--rd-panel-2); font-size: var(--font-12); }
-.rd-sftp-pane .rd-status-actions button.compact { min-height: 22px; }
+.rd-sftp-pane .rd-status-actions .ui-btn { min-height: 22px; }
 
 /* Context menu: rendered unscoped, so these are the only .rd-context-menu rules
    (the former dark-theme rules were fully overridden by them). */
-.rd-context-menu { position: fixed; z-index: var(--z-toast); min-width: 176px; padding: 3px 0; border: 1px solid var(--glass-edge); border-radius: var(--radius-7); background: var(--glass-surface-strong); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); backdrop-filter: blur(var(--glass-blur)) saturate(140%); box-shadow: var(--glass-shadow); }
-.rd-context-menu button { display: block; width: 100%; min-height: 28px; border: 0; background: transparent; padding: 0 22px 0 28px; border-radius: 0; color: var(--rd-fg); font-size: var(--font-12); text-align: left; cursor: pointer; }
+.rd-context-menu { position: fixed; z-index: var(--z-toast); min-width: 176px; padding: var(--space-1); border-radius: var(--radius-10); background: var(--surface-2); box-shadow: var(--shadow-pop); }
+.rd-context-menu button { width: 100%; min-height: var(--control-sm); border: 0; border-radius: var(--radius-7); background: transparent; padding: 0 var(--space-3); color: var(--text); font-size: var(--font-13); font-weight: 500; text-align: left; cursor: pointer; }
 @media (hover: hover) {
-  .rd-context-menu button:hover {
-    background: var(--rd-selected);
-    color: var(--rd-fg-strong);
+  .rd-context-menu button:hover:not(:disabled) {
+    background: var(--surface-3);
   }
 }
-.rd-context-menu button.danger { color: var(--rd-danger); }
-@media (hover: hover) {
-  .rd-context-menu button.danger:hover {
-    background: var(--rd-danger-bg);
-    color: var(--rd-danger-fg);
-  }
-}
+.rd-context-menu button.danger { color: var(--danger-text); }
 
 /* Desktop (RDP/VNC) pane */
 .rd-desktop { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }

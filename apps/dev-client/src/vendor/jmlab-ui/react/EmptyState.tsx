@@ -1,3 +1,5 @@
+import {Button} from './Button.tsx';
+
 interface Props {
   title?: string;
   message: string;
@@ -12,7 +14,7 @@ export function EmptyState({title, message, actionLabel, onAction}: Props) {
       {title ? <h3 className="empty-state-title">{title}</h3> : null}
       <p className="empty-state-message">{message}</p>
       {actionLabel && onAction ? (
-        <button type="button" onClick={onAction}>{actionLabel}</button>
+        <Button variant="primary" onClick={onAction}>{actionLabel}</Button>
       ) : null}
     </div>
   );
