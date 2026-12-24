@@ -1,6 +1,8 @@
 /* Design Master tokens: near-black monochrome surfaces, light mirror blocks, and scale variables. */
 :root {
   --bg: #0b0b0c;
+  --bg-chrome: #101013;
+  --chrome-surface: #15171e;
   --surface: #141416;
   --surface-2: #1c1c1f;
   --surface-3: #252529;
@@ -9,7 +11,7 @@
   --muted: #a3a3ac;
   --faint: #8b8b94;
   --border: #2a2a2f;
-  --border-soft: rgba(255, 255, 255, 0.06);
+  --border-soft: rgba(255, 255, 255, 0.10);
   --accent: #f4f4f5;
   --accent-text: #0b0b0c;
   --link: #9ec5ff;
@@ -32,15 +34,42 @@
   --backdrop: rgba(0, 0, 0, 0.6);
   --shadow-color: rgba(0, 0, 0, 0.35);
   --shadow-pop: 0 24px 80px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
   --glass: rgba(11, 11, 12, 0.82);
   --glass-raised: rgba(28, 28, 31, 0.92);
   --login-glow: #17171a;
+
+  /* Global liquid-glass surfaces (2026-12-08): the whole app's chrome, cards,
+     overlays, inputs and buttons share these. rgba() and var() only — no raw
+     hex, no rem, so the mirror light blocks can be kept byte-identical. */
+  --glass-surface: rgba(28, 30, 38, 0.56);
+  --glass-surface-strong: rgba(22, 24, 32, 0.78);
+  --glass-surface-hover: rgba(44, 48, 60, 0.72);
+  --glass-edge: rgba(255, 255, 255, 0.16);
+  --glass-highlight: rgba(255, 255, 255, 0.12);
+  --glass-shadow: 0 8px 18px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  --glass-blur: 14px;
+  --glass-blur-strong: 20px;
+  /* 2026-12-10: color radials toned down to 0.03 — on wide desktop viewports the
+     bottom-right purple radial dominated the content area while the glass chrome
+     muted it, so the chrome read as a different color than the canvas (measured
+     rgb(229,225,249) vs rgb(247,250,255) on /app/inbox at 1600×900; at 0.03 the
+     corner lands rgb(238,239,250)). */
+  --bg-ambient: radial-gradient(900px 620px at 10% 0%, rgba(96, 165, 250, 0.03), transparent 62%), radial-gradient(820px 580px at 90% 100%, rgba(167, 139, 250, 0.03), transparent 62%), var(--bg);
+  /* Unified monochrome selection tokens (2026-12-21): pure tonal contrast +
+     soft elevation, zero colored rings/borders (Design Master §1 & §3). */
+  --selected-bg: rgba(255, 255, 255, 0.12);
+  --selected-pill-bg: rgba(255, 255, 255, 0.16);
+  --selected-pill-shadow: 0 2px 8px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   color-scheme: dark;
 
   --info-tint: color-mix(in srgb, var(--info) 12%, transparent);
   --ok-tint: color-mix(in srgb, var(--ok) 12%, transparent);
   --warn-tint: color-mix(in srgb, var(--warn) 12%, transparent);
   --danger-tint: color-mix(in srgb, var(--danger) 12%, transparent);
+  /* 2026-12-14: flat primary/danger hover deepens the 12% tint to 20%. */
+  --info-tint-hover: color-mix(in srgb, var(--info) 20%, transparent);
+  --danger-tint-hover: color-mix(in srgb, var(--danger) 20%, transparent);
 
   --radius: 12px;
   --space-1: 4px;
@@ -125,15 +154,17 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     --bg: #ffffff;
-    --surface: #f6f6f7;
-    --surface-2: #ededef;
-    --surface-3: #e3e3e6;
+    --bg-chrome: #ececf0;
+    --chrome-surface: #f7f9fe;
+    --surface: #f1f2f6;
+    --surface-2: #e6e7ec;
+    --surface-3: #dbdde4;
     --text: #1f1f23;
     --text-strong: #0b0b0c;
-    --muted: #56565e;
-    --faint: #62626b;
-    --border: #dcdce0;
-    --border-soft: rgba(0, 0, 0, 0.08);
+    --muted: #3f3f48;
+    --faint: #4a4a54;
+    --border: #c7c7cf;
+    --border-soft: rgba(15, 23, 42, 0.16);
     --accent: #18181b;
     --accent-text: #ffffff;
     --accent-hover: #000000;
@@ -149,31 +180,49 @@
     --code-text: #27272a;
     --scrollbar: #c9c9ce;
     --control-hover: #d9d9dd;
-    --focus-border: #a1a1aa;
+    --focus-border: #8b8b95;
     --focus-glow: rgba(0, 0, 0, 0.05);
     --focus-ring: rgba(29, 106, 229, 0.55);
     --selection: rgba(29, 106, 229, 0.18);
     --backdrop: rgba(20, 20, 24, 0.32);
     --shadow-color: rgba(0, 0, 0, 0.08);
     --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.06);
+    --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.10), 0 1px 1px rgba(15, 23, 42, 0.06);
     --glass: rgba(255, 255, 255, 0.86);
     --glass-raised: rgba(255, 255, 255, 0.94);
     --login-glow: #f0f0f2;
+
+    /* Global liquid-glass surfaces: identical keys/values to the dark :root,
+       light mirror. rgba() and var() only — no raw hex, no rem. */
+    --glass-surface: rgba(255, 255, 255, 0.78);
+    --glass-surface-strong: rgba(255, 255, 255, 0.92);
+    --glass-surface-hover: rgba(255, 255, 255, 0.96);
+    --glass-edge: rgba(15, 23, 42, 0.16);
+    --glass-highlight: rgba(255, 255, 255, 0.55);
+    --glass-shadow: 0 8px 18px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.50);
+    --glass-blur: 14px;
+    --glass-blur-strong: 20px;
+    --bg-ambient: radial-gradient(920px 640px at 10% 0%, rgba(56, 130, 246, 0.04), transparent 60%), radial-gradient(840px 600px at 90% 100%, rgba(139, 92, 246, 0.04), transparent 60%), linear-gradient(180deg, rgba(226, 232, 243, 0.94), rgba(236, 239, 247, 0.97));
+    --selected-bg: rgba(15, 23, 42, 0.13);
+    --selected-pill-bg: var(--bg);
+    --selected-pill-shadow: 0 2px 6px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.08);
     color-scheme: light;
   }
 }
 
 :root[data-theme="light"] {
   --bg: #ffffff;
-  --surface: #f6f6f7;
-  --surface-2: #ededef;
-  --surface-3: #e3e3e6;
+  --bg-chrome: #ececf0;
+  --chrome-surface: #f7f9fe;
+  --surface: #f1f2f6;
+  --surface-2: #e6e7ec;
+  --surface-3: #dbdde4;
   --text: #1f1f23;
   --text-strong: #0b0b0c;
-  --muted: #56565e;
-  --faint: #62626b;
-  --border: #dcdce0;
-  --border-soft: rgba(0, 0, 0, 0.08);
+  --muted: #3f3f48;
+  --faint: #4a4a54;
+  --border: #c7c7cf;
+  --border-soft: rgba(15, 23, 42, 0.16);
   --accent: #18181b;
   --accent-text: #ffffff;
   --accent-hover: #000000;
@@ -189,15 +238,31 @@
   --code-text: #27272a;
   --scrollbar: #c9c9ce;
   --control-hover: #d9d9dd;
-  --focus-border: #a1a1aa;
+  --focus-border: #8b8b95;
   --focus-glow: rgba(0, 0, 0, 0.05);
   --focus-ring: rgba(29, 106, 229, 0.55);
   --selection: rgba(29, 106, 229, 0.18);
   --backdrop: rgba(20, 20, 24, 0.32);
   --shadow-color: rgba(0, 0, 0, 0.08);
   --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.10), 0 1px 1px rgba(15, 23, 42, 0.06);
   --glass: rgba(255, 255, 255, 0.86);
   --glass-raised: rgba(255, 255, 255, 0.94);
   --login-glow: #f0f0f2;
+
+  /* Global liquid-glass surfaces: identical keys/values to the
+     prefers-color-scheme light mirror. rgba() and var() only — no raw hex, no rem. */
+  --glass-surface: rgba(255, 255, 255, 0.78);
+  --glass-surface-strong: rgba(255, 255, 255, 0.92);
+  --glass-surface-hover: rgba(255, 255, 255, 0.96);
+  --glass-edge: rgba(15, 23, 42, 0.16);
+  --glass-highlight: rgba(255, 255, 255, 0.55);
+  --glass-shadow: 0 8px 18px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.50);
+  --glass-blur: 14px;
+  --glass-blur-strong: 20px;
+  --bg-ambient: radial-gradient(920px 640px at 10% 0%, rgba(56, 130, 246, 0.04), transparent 60%), radial-gradient(840px 600px at 90% 100%, rgba(139, 92, 246, 0.04), transparent 60%), linear-gradient(180deg, rgba(226, 232, 243, 0.94), rgba(236, 239, 247, 0.97));
+  --selected-bg: rgba(15, 23, 42, 0.13);
+  --selected-pill-bg: var(--bg);
+  --selected-pill-shadow: 0 2px 6px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.08);
   color-scheme: light;
 }

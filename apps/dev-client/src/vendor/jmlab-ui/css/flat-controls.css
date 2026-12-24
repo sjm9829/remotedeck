@@ -14,17 +14,21 @@
    누를 때마다 검정 원·사각이 번쩍였다. 눌림 피드백은 아래 :active 규칙이 맡는다. */
 html { -webkit-tap-highlight-color: transparent; }
 
-button { background: transparent; color: var(--text-strong); }
+/* 2026-12-08: [data-glass-host] liquid-glass components (GlassButton,
+   GlassDialog, GlassToaster, ...) style themselves with Tailwind v4 utilities
+   in @layer utilities. Every bare button rule below excludes those hosts so
+   the unlayered rules here cannot paint over the utilities again. */
+button:not([data-glass-host]) { background: transparent; color: var(--text-strong); }
 @media (hover: hover) {
-  button:hover:not(:disabled):not(.on):not(.active):not(.selected):not([aria-selected='true']) { background: var(--surface-2); }
-  button.secondary:hover:not(:disabled) { background: var(--surface-2); }
-  button.danger:hover:not(:disabled) { background: var(--danger-fill); }
+  button:not([data-glass-host]):hover:not(:disabled):not(.on):not(.active):not(.selected):not([aria-selected='true']) { background: var(--surface-2); }
+  button.secondary:not([data-glass-host]):hover:not(:disabled) { background: var(--surface-2); }
+  button.danger:not([data-glass-host]):hover:not(:disabled) { background: var(--danger-fill); }
   a.button:hover { background: var(--surface-2); }
 }
 /* 눌림 피드백: 검정(accent)이 아니라 표면 톤만 손을 댄 동안 깐다. */
-button:active:not(:disabled):not(.on):not(.active):not(.selected):not([aria-selected='true']) { background: var(--surface-2); }
-button.secondary { background: transparent; color: var(--text-strong); }
-button.danger { background: transparent; color: var(--danger-text); }
+button:not([data-glass-host]):active:not(:disabled):not(.on):not(.active):not(.selected):not([aria-selected='true']) { background: var(--surface-2); }
+button.secondary:not([data-glass-host]) { background: transparent; color: var(--text-strong); }
+button.danger:not([data-glass-host]) { background: transparent; color: var(--danger-text); }
 a.button { background: transparent; color: var(--text-strong); }
 select { background: transparent; }
 

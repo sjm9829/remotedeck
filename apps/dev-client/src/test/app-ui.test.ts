@@ -77,6 +77,8 @@ describe('App — same-origin (production) UI contract', () => {
     expect(html).toContain('aria-label="저장된 호스트"');
     expect(html).toContain('aria-label="원격 작업 공간"');
     expect(html).toContain('aria-label="호스트 새로고침"');
+    // 2026-12-06: the app name is the host-list home button.
+    expect(html).toContain('aria-label="RemoteDeck 초기화면으로 이동"');
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain('aria-controls="rd-host-drawer"');
     // First visit on desktop: the host list starts closed, so its toggle reports collapsed and offers to open it.

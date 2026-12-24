@@ -16,31 +16,38 @@ export type ResolvedTheme = 'light' | 'dark';
 
 export const WORKBENCH_THEME_KEY = 'workbench.theme';
 
-function storedChoice(storage: Pick<Storage, 'getItem'> | null): 'system' | 'light' | 'dark' {
-  try {
-    const value = storage?.getItem(WORKBENCH_THEME_KEY);
-    return value === 'light' || value === 'dark' ? value : 'system';
-  } catch {
-    return 'system';
-  }
-}
-
 /** The theme to use for a stored Workbench choice and the device preference. */
 export function resolveTheme(choice: 'system' | 'light' | 'dark', prefersLight: boolean): ResolvedTheme {
   if (choice !== 'system') return choice;
   return prefersLight ? 'light' : 'dark';
 }
 
-function compute(): ResolvedTheme {
-  const prefersLight = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches;
-  return resolveTheme(storedChoice(typeof localStorage === 'undefined' ? null : localStorage), prefersLight);
+type Choice = 'system' | 'light' | 'dark';
+
+function storedChoice(): Choice {
+  try {
+    const value = localStorage.getItem(WORKBENCH_THEME_KEY);
+    return value === 'light' || value === 'dark' ? value : 'system';
+  } catch {
+    return 'system';
+  }
 }
 
-/** Call once before the first render. */
+/**
+ * Sync <html data-theme> with the Workbench choice. 'system' removes the
+ * attribute so tokens.css follows prefers-color-scheme; 'light' / 'dark' pin
+ * it. Keeps following the Workbench via the storage event.
+ */
 export function initTheme(): void {
-  document.documentElement.dataset.theme = compute();
-  window.addEventListener('storage', (event) => { if (event.key === null || event.key === WORKBENCH_THEME_KEY) document.documentElement.dataset.theme = compute(); });
-  if (typeof matchMedia === 'function') matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => { document.documentElement.dataset.theme = compute(); });
+  const apply = (): void => {
+    const choice = storedChoice();
+    if (choice === 'system') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = choice;
+  };
+  apply();
+  window.addEventListener('storage', (event) => {
+    if (event.key === null || event.key === WORKBENCH_THEME_KEY) apply();
+  });
 }
 
 const BLACK: ITheme = {

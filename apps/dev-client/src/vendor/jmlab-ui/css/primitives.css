@@ -6,7 +6,7 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
-  background: var(--bg);
+  background: transparent;
 }
 
 .tool-shell-head {
@@ -166,7 +166,10 @@
   gap: 2px;
   padding: 3px;
   border-radius: var(--radius-pill);
-  background: var(--surface-2);
+  background: var(--glass-surface);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  box-shadow: var(--glass-shadow);
 }
 
 .segmented-tabs [role="tab"] {
@@ -193,20 +196,64 @@
    :hover on the freshly tapped tab, and the bare :hover rule (higher
    specificity) then stripped the pill's white background. */
 .segmented-tabs [role="tab"][aria-selected="true"] {
-  background: var(--bg);
+  background: var(--selected-pill-bg);
   color: var(--text-strong);
   font-weight: 600;
-  box-shadow: 0 1px 3px var(--shadow-color);
+  box-shadow: var(--selected-pill-shadow);
 }
 .segmented-tabs [role="tab"][aria-selected="true"]:hover:not(:disabled) {
   font-weight: 600;
 }
 @media (hover: hover) {
   .segmented-tabs [role="tab"][aria-selected="true"]:hover:not(:disabled) {
-    background: var(--bg);
+    background: var(--selected-pill-bg);
     color: var(--text-strong);
-    box-shadow: 0 1px 3px var(--shadow-color);
+    box-shadow: var(--selected-pill-shadow);
   }
+}
+.segmented-tabs[data-glass-host] [role="tab"][aria-selected="true"] {
+  background: transparent;
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .segmented-tabs[data-glass-host] [role="tab"][aria-selected="true"]:hover:not(:disabled) {
+    background: transparent;
+    box-shadow: none;
+  }
+}
+/* Plain-CSS GlassLens contract so non-Tailwind apps (Inkwell, PostDesk, FrameLab, RemoteDeck)
+   get the exact same sliding liquid-glass lens highlight as Workbench ThreadList. */
+[data-glass-host] {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  scrollbar-width: none;
+}
+[data-glass-host]::-webkit-scrollbar {
+  display: none;
+}
+[data-glass-host] > [role="tab"],
+[data-glass-host] > [role="radio"] {
+  position: relative;
+}
+[data-glass-highlight] {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-pill);
+  background: var(--selected-pill-bg);
+  box-shadow: var(--selected-pill-shadow);
+}
+[data-glass-moving] [data-glass-highlight] {
+  opacity: 0;
+}
+[data-glass-host] > [role="tab"] > :not([data-glass-highlight]),
+[data-glass-host] > [role="radio"] > :not([data-glass-highlight]) {
+  position: relative;
+  z-index: var(--z-base);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* Compact overflow action menu (...) */
@@ -509,6 +556,12 @@ html:has(dialog.ui-sheet[open]) {
   flex-direction: column;
 }
 
+/* 2026-12-16: the page switcher focuses the sheet container, not a header icon. */
+.ui-sheet:focus,
+.ui-sheet:focus-visible {
+  outline: none;
+}
+
 .ui-sheet::backdrop {
   background: var(--backdrop);
   backdrop-filter: blur(6px);
@@ -523,6 +576,15 @@ html:has(dialog.ui-sheet[open]) {
   border-radius: 2px;
   background: var(--border);
 }
+
+/* 2026-12-16: bottom-sheet drag-to-dismiss (phone page switcher). The pointer
+   captures on the grip or header, so the scrolling body keeps its own touch. */
+.ui-sheet--draggable .ui-sheet-grip,
+.ui-sheet--draggable .ui-sheet-head {
+  touch-action: none;
+}
+.ui-sheet--draggable .ui-sheet-grip { cursor: grab; }
+.ui-sheet--draggable .ui-sheet-head { user-select: none; }
 
 .ui-sheet-head {
   flex: none;

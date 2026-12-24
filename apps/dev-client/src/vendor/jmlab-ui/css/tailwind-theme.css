@@ -1,0 +1,27 @@
+/* Plan C: Tailwind CSS v4 theme bridge for jmlab-ui.
+   Loads Tailwind's default theme + utilities WITHOUT Preflight, so tokens.css
+   and the app reset CSS keep owning the base layer and no Tailwind reset
+   can fight them. Dark is the jmlab-ui default: :root is dark, and light
+   applies only via :root[data-theme="light"] or the system light preference
+   when :root has no explicit data-theme (same contract as tokens.css). */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@custom-variant dark (&:where(:root:not([data-theme="light"]) *, :root[data-theme="dark"] *));
+
+/* Theme bridge: every Tailwind color utility resolves to the tokens.css
+   palette (bg-surface, text-muted, border-border, ...). No raw hex and no
+   rem values here — tokens.css stays the single source of truth. */
+@theme {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-info: var(--info);
+}

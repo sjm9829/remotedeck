@@ -32,7 +32,29 @@ function dismiss(id: number) {
   emit();
 }
 
+// Optional bridge: a host app (e.g. the liquid-glass adapters) takes over the
+// rendering. Registered, `toast()` hands the payload to the bridge instead of
+// the DOM array; the bridge may return a handle — a function that dismisses
+// the bridged toast — which `dismissToast()` then calls. Unregistered (null),
+// every path below keeps its original behaviour.
+export type ToastBridgePayload = {text: string; tone: 'ok' | 'error'; action?: ToastAction};
+export type ToastBridge = (toast: ToastBridgePayload) => unknown;
+
+let bridge: ToastBridge | null = null;
+const bridged = new Map<number, unknown>();
+
+export function setToastBridge(fn: ToastBridge | null) {
+  bridge = fn;
+  if (fn === null) bridged.clear();
+}
+
 export function toast(text: string, tone: 'ok' | 'error' = 'ok', action?: ToastAction): number {
+  if (bridge) {
+    const handle = bridge({text, tone, action});
+    const id = nextId += 1;
+    if (handle != null) bridged.set(id, handle);
+    return id;
+  }
   const id = nextId += 1;
   toasts = [...toasts.slice(-2), {id, text, tone, action}];
   emit();
@@ -44,6 +66,12 @@ export function toast(text: string, tone: 'ok' | 'error' = 'ok', action?: ToastA
 }
 
 export function dismissToast(id: number) {
+  const handle = bridged.get(id);
+  if (typeof handle === 'function') {
+    bridged.delete(id);
+    handle();
+    return;
+  }
   dismiss(id);
 }
 

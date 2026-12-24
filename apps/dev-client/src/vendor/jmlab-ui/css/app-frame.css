@@ -48,7 +48,7 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
-  background: var(--bg);
+  background: transparent;
 }
 
 /* Sidebar navigation (folders, mailboxes, hosts). */
@@ -61,8 +61,16 @@
   min-height: 0;
   overflow-y: auto;
   padding: var(--space-3) 10px;
-  background: var(--bg);
-  border-right: 1px solid var(--border-soft);
+  background: var(--glass-surface);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border-right: 1px solid var(--glass-edge);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .app-nav {
+    background: var(--bg-chrome);
+  }
 }
 
 .app-nav-section {
@@ -124,9 +132,10 @@ button.app-nav-item[aria-current="page"],
 button.app-nav-item[aria-selected="true"],
 a.app-nav-item.active,
 a.app-nav-item[aria-current="page"] {
-  background: var(--surface-2);
+  background: var(--selected-bg);
   color: var(--text-strong);
   font-weight: 600;
+  box-shadow: none;
 }
 
 .app-nav-item .icon,
@@ -158,7 +167,7 @@ a.app-nav-item[aria-current="page"] {
   width: var(--app-pane-w);
   min-width: 0;
   min-height: 0;
-  background: var(--bg);
+  background: transparent;
   border-right: 1px solid var(--border-soft);
 }
 
@@ -235,7 +244,8 @@ button.app-row.selected,
 button.app-row[aria-selected="true"],
 .app-row.active,
 .app-row.selected {
-  background: var(--surface-2);
+  background: var(--selected-bg);
+  box-shadow: none;
 }
 
 .app-row-title {
@@ -266,7 +276,7 @@ button.app-row[aria-selected="true"],
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  background: var(--bg);
+  background: transparent;
 }
 
 /* Narrow screens: one column at a time, the app decides which one shows. */

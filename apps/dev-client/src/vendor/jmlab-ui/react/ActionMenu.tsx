@@ -1,4 +1,4 @@
-import {useEffect, useId, useRef, useState} from 'react';
+import {useEffect, useId, useRef, useState, type ReactNode} from 'react';
 import {Icon} from './Icon.tsx';
 
 export interface ActionMenuItem {
@@ -12,10 +12,14 @@ interface Props {
   label?: string;
   items: ActionMenuItem[];
   disabled?: boolean;
+  /** Optional button content; the default is the compact `⋯` icon. */
+  trigger?: ReactNode;
+  /** Extra classes for the trigger button (for example a header text button). */
+  triggerClassName?: string;
 }
 
-/** Accessible overflow (`⋯`) menu so cards and table rows expose one primary action cleanly. */
-export function ActionMenu({label = '추가 작업', items, disabled = false}: Props) {
+/** Accessible popup menu so cards and table rows expose one primary action cleanly. */
+export function ActionMenu({label = '추가 작업', items, disabled = false, trigger, triggerClassName = ''}: Props) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -42,7 +46,7 @@ export function ActionMenu({label = '추가 작업', items, disabled = false}: P
     <div className="action-menu" ref={rootRef}>
       <button
         type="button"
-        className="secondary small action-menu-trigger"
+        className={`secondary small action-menu-trigger${triggerClassName ? ` ${triggerClassName}` : ''}`}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -50,7 +54,7 @@ export function ActionMenu({label = '추가 작업', items, disabled = false}: P
         disabled={disabled}
         onClick={() => setOpen((prev) => !prev)}
       >
-        <Icon name="more" />
+        {trigger ?? <Icon name="more" />}
       </button>
       {open ? (
         <div id={menuId} className="action-menu-list" role="menu" aria-label={label}>

@@ -1,0 +1,627 @@
+/* 전역 리퀴드 글래스 표면 (2026-12-08) — 앱 전체(배경·크롬·카드·섹션·시트·입력·버튼)가
+   하나의 일관된 리퀴드 글래스 언어를 쓰게 하는 공용 계약이다.
+   main.tsx에서 styles.css와 styles/views.css 뒤에 로드되어 모든 화면의 평면 배경을
+   투명/유리 표면으로 전환한다.
+
+   규약:
+   - 색은 토큰만: rgba()/var() 사용, raw hex와 rem 금지.
+   - z-index와 safe-area 인셋 직접 사용 금지(--z-*, --safe-* 토큰 사용).
+   - :hover 페인트 규칙은 @media (hover: hover) 내부에만 둔다(check-touch-hover.mjs).
+   - [data-glass-host] 컴포넌트(GlassButton·GlassDialog·GlassToaster·GlassLens)는
+     Tailwind 유틸리티와 WebGL2 glass-layer가 직접 그리므로 여기서 덮지 않는다. */
+
+/* 0. WebGL2 liquid-glass 호스트 보호: canvas가 부모(.settings-list, .pane-header)로
+   탈출하지 않도록 position: relative를 비레이어로 고정하고, clear/tinted 텍스트 대비를
+   tokens.css 기준으로 보장한다. */
+[data-glass-host] {
+  position: relative;
+  isolation: isolate;
+}
+button[data-glass-host]:not(.bg-info):not(.bg-danger) {
+  color: var(--text-strong);
+  /* 2026-12-14: material hierarchy — glass belongs to the floating chrome
+     surfaces (topbar, composer, sheets), not to buttons. Clear glass hosts are
+     transparent; the chrome bar behind them carries the glass. */
+  background: transparent;
+}
+button.bg-info[data-glass-host] {
+  background: var(--info);
+  color: var(--on-danger);
+}
+/* 2026-12-14: the composer send keeps the accent but as a low-saturation tint;
+   a solid blue circle was the loudest element on the thread screen. */
+:root button.send.bg-info[data-glass-host] {
+  background: var(--info-tint);
+  color: var(--info);
+}
+:root button.send.bg-info[data-glass-host]:disabled {
+  background: var(--surface-3);
+  color: var(--faint);
+}
+/* 2026-12-14: stop/delete read as red outline+text, not a solid red pill. */
+button.bg-danger[data-glass-host] {
+  background: var(--danger-tint);
+  color: var(--danger-text);
+}
+/* Irreversible confirmations keep the solid danger fill. */
+:root .confirm-dialog button.bg-danger[data-glass-host]:not(:disabled),
+:root .approval-confirm-sheet button.bg-danger[data-glass-host]:not(:disabled) {
+  background: var(--danger-fill);
+  color: var(--on-danger);
+}
+/* 메타데이터 줄(예: '노트로 저장') 안의 글래스 버튼은 본문을 압도하지 않게 컴팩트하게 유지한다. */
+.message-meta button[data-glass-host] {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 var(--space-2);
+  font-size: var(--font-12);
+}
+
+/* WebGL2 글래스 캔버스의 광원/그림자 여백이 화면 오른쪽 밖으로 삐져나와
+   모바일 가로 스크롤을 만들지 않도록 주요 컨테이너의 가로 오버플로우만 clip 한다. */
+:root .workspace,
+:root .panes,
+:root .thread-view,
+:root .messages,
+:root .pane-header,
+:root .topbar,
+:root .composer,
+:root .tool-shell,
+:root .tool-body,
+:root .inbox-body,
+:root .dashboard-body,
+:root .settings-body {
+  overflow-x: clip;
+}
+
+/* 1. 앰비언트 캔버스: 모든 뷰 뒤로 부드러운 깊이가 비쳐 유리가 실제로 살아난다. */
+:root body,
+:root .workspace {
+  background: var(--bg-ambient);
+}
+:root .panes,
+:root .thread-view,
+:root .thread-view.placeholder,
+:root .tool-shell,
+:root .inbox-view,
+:root .dashboard-view,
+:root .tool-view,
+:root .chat-view,
+:root .chat-list,
+:root .chat-main,
+:root .chat-composer-area,
+:root .login {
+  background: transparent;
+}
+
+/* 2. 전역 크롬: 탑바·사이드바·스레드 목록·헤더·모바일 하단 탭바·저장바. */
+:root .topbar,
+:root .sidebar,
+:root .sidebar-foot,
+:root .pane-header,
+:root .tabbar,
+:root .phone-tabs,
+:root .savebar,
+:root .settings-savebar {
+  background: var(--glass-surface);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+:root .sidebar-foot {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+/* 2026-12-10: the thread list is content, not chrome. The Inbox page (the
+   reference) shows its tabs and cards over the ambient canvas; a glass fill
+   on this column made the same glass token render white here instead of the
+   Inbox's light-blue ambient. Transparent keeps both pages on one backdrop. */
+:root .thread-list {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* 3. 전 화면 카드·섹션·타일·설정·모델·서버·대시보드·스레드 카드. */
+:root .observe-section,
+:root .tile,
+:root .machine,
+:root .settings-list,
+:root .models-summary,
+:root .card,
+:root .job-card,
+:root .approval-card,
+:root .warning-card,
+:root .usage-row,
+:root .note,
+:root .recipe,
+:root .dry-run,
+:root .diff-file,
+:root .diff-index ul,
+:root button.running-job,
+:root .schedule-card,
+:root .parcel-card,
+:root .login-card,
+:root .empty-state,
+:root .pairing-code,
+:root .hf-results-panel,
+:root .hf-job,
+:root .hf-family,
+:root .hf-variant-panel,
+:root .wiki-graph-canvas {
+  background: var(--glass-surface);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border-radius: var(--radius-14);
+  box-shadow: var(--glass-shadow);
+}
+:root .schedule-card.selected {
+  background: var(--selected-bg);
+  box-shadow: var(--glass-shadow);
+}
+:root .inbox-recent {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+:root .observe-section .machine,
+:root .observe-section .usage-row {
+  background: var(--glass-surface-strong);
+  border-radius: var(--radius-10);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+/* 4. 오버레이·시트·팝오버·액션메뉴: 더 진한 프로스트 글래스. */
+:root .ui-sheet,
+:root .choice-sheet,
+:root .page-switcher,
+:root .confirm-dialog,
+:root .artifact-viewer,
+:root .sheet-panel,
+:root .choice-sheet-panel,
+:root .page-switcher-sheet,
+:root .action-menu-list,
+:root .action-menu-panel,
+:root .help-popover-card,
+:root .help-popover-panel,
+:root .thread-controls,
+:root .wiki-graph-tooltip {
+  background: var(--glass-surface-strong);
+  -webkit-backdrop-filter: blur(var(--glass-blur-strong)) saturate(160%);
+  backdrop-filter: blur(var(--glass-blur-strong)) saturate(160%);
+  box-shadow: var(--shadow-pop), inset 0 1px 0 var(--glass-highlight);
+}
+
+/* 5. 활성 내비게이션·스위치·채팅 내 말풍선·칩.
+   2026-12-17: Inkwell의 app-nav-item/app-row.selected 와 같은 평면 선택 행
+   (--surface-2, 그림자·블러 없음)으로 맞춘다. 유리는 크롬 표면에만 남긴다. */
+:root button.nav-item.active,
+:root button.thread.active,
+:root .rail-button.active,
+:root .chat-row.active,
+:root .wiki-tree-item.active,
+:root .parcel-row.selected,
+:root .models-table tbody tr.selected,
+:root .hf-row-selected,
+:root button.fleet-tile.selected,
+:root button.fleet-stat.active {
+  background: var(--selected-bg);
+  color: var(--text-strong);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+:root button.nav-item.active .icon,
+:root .rail-button.active .icon {
+  color: var(--text-strong);
+}
+:root .tabbar button.tab.active {
+  color: var(--text-strong);
+}
+:root .tabbar button.tab.active [data-glass-highlight] {
+  background: var(--selected-bg);
+  box-shadow: none;
+}
+:root [data-glass-host] [data-glass-highlight] {
+  background: var(--selected-pill-bg);
+  box-shadow: var(--selected-pill-shadow);
+}
+:root .theme-switch {
+  background: var(--glass-surface);
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+:root .theme-switch button {
+  border-radius: var(--radius-pill);
+}
+:root .theme-switch button.active {
+  background: var(--glass-surface-strong);
+  box-shadow: var(--glass-shadow);
+}
+:root .message.user > p,
+:root .chat-bubble.user {
+  background: var(--glass-surface-strong);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+}
+:root .chip,
+:root button.filter-chip {
+  background: var(--glass-surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+/* 6. 입력창·컴포저·셀렉트. 2026-12-09: 카드형 1px 테두리를 없애고 유리 표면의
+   층·그림자로만 경계를 만든다(라이트 테마에서 --glass-edge가 일반 컨트롤 테두리로
+   보이던 문제). 작은 입력과 셀렉트는 한 단계 진한 유리로 채워 조작 대상을 유지한다. */
+:root textarea,
+:root input:not([type='checkbox']):not([type='radio']),
+:root select {
+  background: var(--glass-surface-strong);
+  border: 0;
+  box-shadow: var(--shadow-card), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+}
+/* 뷰별 셀렉트 규칙(.settings-controls 등)이 유리 표면을 덮지 않게 같은 재료를 다시 지정한다. */
+:root .settings-controls .model-select,
+:root .settings-controls .effort-select,
+:root select.worker-chip,
+:root .thread-controls select,
+:root .quick-project-select,
+:root .field-row select,
+:root .field-row input:not([type='checkbox']):not([type='radio']),
+:root .search-form input {
+  background: var(--glass-surface-strong);
+  border: 0;
+  box-shadow: var(--shadow-card), inset 0 1px 0 var(--glass-highlight);
+}
+:root .composer-box,
+:root .chat-composer {
+  background: var(--glass-surface);
+  border: 0;
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+}
+:root .composer-box:focus-within,
+:root .chat-composer:focus-within {
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 0 0 1px var(--focus-border);
+}
+:root .composer textarea,
+:root .composer-box textarea,
+:root .chat-composer textarea {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 7. 세그먼트 탭·하단 탭바: 유리 알약 트랙 + 수직 흔들림 방지(overflow-y: clip).
+   기본 탭 바의 하단 구분선은 알약 트랙 안에서 테두리로 보이므로 지우고,
+   목록 구분선이 필요한 status-tabs에만 남긴다. */
+:root .segmented-tabs,
+:root .quick-mode-tabs {
+  background: var(--glass-surface);
+  border: 0;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  padding: var(--space-1);
+  overflow: clip;
+  scrollbar-width: none;
+}
+:root .segmented-tabs::-webkit-scrollbar,
+:root .quick-mode-tabs::-webkit-scrollbar {
+  display: none;
+}
+@media (max-width: 767px) {
+  :root .segmented-tabs {
+    overflow-x: auto;
+    overflow-y: clip;
+  }
+}
+:root .segmented-tabs.status-tabs {
+  /* 2026-12-10: the Inbox tab row (the reference) sits 12 px below the pane
+     header and 12 px above its list; the thread status row used 8 px on both
+     sides, so its pill read higher and tighter than the Inbox one. */
+  margin: var(--space-3) var(--space-3);
+  border-bottom: 1px solid var(--glass-edge);
+}
+:root .segmented-tabs [role='tab'] {
+  border-radius: var(--radius-pill);
+}
+:root .segmented-tabs [role='tab']:active,
+:root .tabbar button.tab:active {
+  transform: none;
+}
+:root .tabbar {
+  overflow: clip;
+}
+:root .tabbar button.tab.active {
+  box-shadow: none;
+}
+.segmented-tabs[data-glass-host] [role='tab'][aria-selected='true'] {
+  box-shadow: none;
+}
+
+/* 8. 일반 버튼: 평면 계약 — 유리는 크롬 표면에만 남기고 버튼은 테두리 없이
+   투명하게 둔다(2026-12-14 위계). */
+button.secondary:not([data-glass-host]):not(.link-button):not(.phone-icon):not(.title-button),
+button.send:not([data-glass-host]),
+button.new-thread:not([data-glass-host]),
+.job-actions > button:not([data-glass-host]):not(.link-button):not(.phone-icon):not(.title-button) {
+  border: 0;
+}
+
+/* 2026-12-14: UiButton is flat — no glass canvas. The colour hierarchy stays:
+   primary accent tint, danger neutral fill with red text (2026-12-16: the red
+   tint read as a pink pill on the light theme), irreversible confirmations
+   solid danger. */
+:root button.bg-info:not([data-glass-host]) {
+  background: var(--info-tint);
+  color: var(--info);
+}
+:root button.bg-info:not([data-glass-host]):disabled {
+  background: var(--surface-3);
+  color: var(--faint);
+}
+:root button.bg-danger:not([data-glass-host]) {
+  background: var(--surface-2);
+  color: var(--danger-text);
+}
+:root .confirm-dialog button.bg-danger:not([data-glass-host]):not(:disabled),
+:root .approval-confirm-sheet button.bg-danger:not([data-glass-host]):not(:disabled) {
+  background: var(--danger-fill);
+  color: var(--on-danger);
+}
+:root button.bg-info:not([data-glass-host]):active:not(:disabled) {
+  background: var(--info-tint);
+  color: var(--info);
+  opacity: 0.9;
+}
+:root button.bg-danger:not([data-glass-host]):active:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--danger-text);
+  opacity: 0.9;
+}
+:root .confirm-dialog button.bg-danger:not([data-glass-host]):active:not(:disabled),
+:root .approval-confirm-sheet button.bg-danger:not([data-glass-host]):active:not(:disabled) {
+  background: var(--danger-fill);
+  color: var(--on-danger);
+  opacity: 0.9;
+}
+@media (hover: hover) {
+  :root button.bg-info:not([data-glass-host]):hover:not(:disabled) {
+    background: var(--info-tint-hover);
+    color: var(--info);
+  }
+  :root button.bg-danger:not([data-glass-host]):hover:not(:disabled) {
+    background: var(--surface-3);
+    color: var(--danger-text);
+  }
+  :root .confirm-dialog button.bg-danger:not([data-glass-host]):hover:not(:disabled),
+  :root .approval-confirm-sheet button.bg-danger:not([data-glass-host]):hover:not(:disabled) {
+    background: var(--danger-fill-hover);
+    color: var(--on-danger);
+  }
+}
+@media (hover: hover) {
+  :root select:hover:not(:disabled),
+  :root .settings-controls .model-select:hover:not(:disabled),
+  :root .settings-controls .effort-select:hover:not(:disabled),
+  :root select.worker-chip:hover:not(:disabled) {
+    background: var(--glass-surface-hover);
+  }
+  .segmented-tabs[data-glass-host] [role='tab'][aria-selected='true']:hover:not(:disabled) {
+    box-shadow: none;
+  }
+}
+
+/* 9. 상단 크롬 바의 아이콘 버튼은 같은 유리 바 위에 얹히므로 테두리를 두지 않고
+   상단 하이라이트만 남긴다(카드형 테두리 제거와 같은 결). */
+.topbar button.secondary:not([data-glass-host]):not(.link-button):not(.phone-icon):not(.title-button) {
+  border-color: transparent;
+}
+
+/* 10. 전면 불투명 뷰 캔버스: 퀵 컴포저와 위키 작업대·탐색기가 var(--bg)/var(--surface)
+   로 앰비언트 배경을 가리므로 투명하게 만든다. */
+:root .quick,
+:root .wiki-workspace,
+:root .wiki-explorer {
+  background: transparent;
+}
+
+/* 11. 모바일 상세 화면·스케줄 인스펙터의 스티키 상단 바: 크롬(topbar)과 같은 유리 바. */
+:root .detail-screen-head {
+  background: var(--glass-surface);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+:root .schedule-detail-top {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* 12. 뷰별 보조 카드·바·행 (대시보드·모델·서버·위키·스케줄·컴포저·택배): 같은 유리 표면.
+   내부 틴트(fleet-facts, fact 등)는 컨테이너 유리 위에서 다시 블러하지 않게 표면 톤만 쓴다. */
+:root .bench-run,
+:root button.now-tile,
+:root .dash-config-bar,
+:root .models-bench-bar,
+:root .table-scroll,
+:root .wiki-status-strip,
+:root .notice,
+:root .inbox-button,
+:root .dash-metric,
+:root .preset-item,
+:root button.suggestion,
+:root .schedule-days .day,
+:root .project-order .order-row,
+:root .parcel-account-list li,
+:root .models-job,
+:root .fleet-filter,
+:root .fleet-facts,
+:root .fleet-meters,
+:root .fleet-lines li,
+:root .fleet-choice label,
+:root .models-summary,
+:root .notice {
+  border: 0;
+}
+@media (max-width: 767px) {
+  :root .pane-header button.phone-icon.bg-info,
+  :root .pane-header button.bg-info.phone-icon {
+    background: transparent;
+    color: var(--text-strong);
+    box-shadow: none;
+  }
+}
+:root .fleet-pill,
+:root .fleet-tile-guest,
+:root .fleet-backup-policy,
+:root .fleet-upgrade-path,
+:root .fleet-log,
+:root .fleet-command,
+:root .chat-sources a,
+:root .fact {
+  background: var(--glass-surface);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+}
+:root .schedule-days .day.on {
+  background: var(--selected-bg);
+  color: var(--text-strong);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+/* 13. 오버레이·모달·드로어 보강: 플릿 시트, 스레드 검색 모달, 컴포저 참조 팝오버,
+   작업 패널(도킹·드로어) — 진한 프로스트 글래스. */
+:root dialog.fleet-sheet,
+:root .thread-search-modal,
+:root .composer-ref-popover,
+:root .job-panel:not(.drawer),
+:root .job-panel.drawer {
+  background: var(--glass-surface-strong);
+  -webkit-backdrop-filter: blur(var(--glass-blur-strong)) saturate(160%);
+  backdrop-filter: blur(var(--glass-blur-strong)) saturate(160%);
+  box-shadow: var(--shadow-pop), inset 0 1px 0 var(--glass-highlight);
+}
+:root .thread-search-input,
+:root button.page-switcher-pill {
+  background: var(--glass-surface);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+:root button.page-switcher-row {
+  background: transparent;
+}
+
+/* 14. 코드 블록·출력 상자: 유리 카드 안의 불투명 var(--bg) 패치를 유리 톤으로. */
+:root .markdown .code-block,
+:root .markdown .code-block-wrap,
+:root .check-output pre {
+  background: var(--glass-surface);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+:root .diff-file h3,
+:root .diff-line.hunk {
+  background: transparent;
+}
+@media (hover: hover) {
+  :root .theme-switch button.active:hover:not(:disabled) {
+    background: var(--glass-surface-hover);
+  }
+}
+
+/* 15. fallback: backdrop-filter 미지원 또는 투명도 감소 선호. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root .topbar, :root .sidebar, :root .pane-header,
+  :root .tabbar, :root .phone-tabs, :root .savebar, :root .settings-savebar,
+  :root .detail-screen-head, :root .schedule-detail-top {
+    background: var(--bg-chrome);
+  }
+  :root .observe-section, :root .tile, :root .machine, :root .settings-list,
+  :root .models-summary, :root .card, :root .job-card, :root .approval-card,
+  :root .warning-card, :root .schedule-card, :root .parcel-card, :root .login-card,
+  :root .empty-state, :root .bench-run, :root button.now-tile,
+  :root .dash-config-bar, :root .dash-metric, :root .models-bench-bar,
+  :root .table-scroll, :root .wiki-status-strip, :root .notice,
+  :root .fleet-filter, :root .fleet-facts, :root .fleet-meters,
+  :root .hf-results-panel, :root .hf-job, :root .hf-family, :root .hf-variant-panel,
+  :root .wiki-graph-canvas, :root .fleet-backup-policy, :root .fleet-upgrade-path,
+  :root .fleet-log, :root .fleet-command, :root .chat-composer {
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+    border-color: var(--border-soft);
+  }
+  :root .ui-sheet, :root .choice-sheet, :root .page-switcher, :root .confirm-dialog,
+  :root .artifact-viewer, :root .action-menu-list, :root .help-popover-card,
+  :root dialog.fleet-sheet, :root .thread-search-modal, :root .composer-ref-popover,
+  :root .job-panel:not(.drawer), :root .job-panel.drawer {
+    background: var(--surface);
+    box-shadow: var(--shadow-pop);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root .topbar, :root .sidebar, :root .pane-header,
+  :root .tabbar, :root .phone-tabs, :root .savebar, :root .settings-savebar,
+  :root .detail-screen-head, :root .schedule-detail-top,
+  :root .observe-section, :root .tile, :root .machine, :root .settings-list,
+  :root .models-summary, :root .card, :root .job-card, :root .approval-card,
+  :root .warning-card, :root .schedule-card, :root .parcel-card, :root .login-card,
+  :root .empty-state, :root .bench-run, :root button.now-tile,
+  :root .dash-config-bar, :root .dash-metric, :root .models-bench-bar,
+  :root .table-scroll, :root .wiki-status-strip, :root .notice,
+  :root .fleet-filter, :root .fleet-facts, :root .fleet-meters,
+  :root .hf-results-panel, :root .hf-job, :root .hf-family, :root .hf-variant-panel,
+  :root .wiki-graph-canvas, :root .fleet-backup-policy, :root .fleet-upgrade-path,
+  :root .fleet-log, :root .fleet-command, :root .chat-composer,
+  :root .ui-sheet, :root .action-menu-list, :root .help-popover-card,
+  :root .thread-controls, :root .wiki-graph-tooltip,
+  :root dialog.fleet-sheet, :root .thread-search-modal, :root .composer-ref-popover,
+  :root .job-panel:not(.drawer), :root .job-panel.drawer {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :root .quick, :root .wiki-workspace, :root .wiki-explorer {
+    background: var(--bg);
+  }
+}
+
+/* 13. 토스트 목록: UI SDK의 기본 <ol> 목록 표시(1. 번호, 40px 들여쓰기, 14px 위 여백)를
+   지운다. 들여쓰기가 토스트 폭을 줄여 긴 ID가 잘리던 원인이다. 터치 화면에서는 코너
+   닫기 버튼을 숨긴다(스와이프와 자동 닫힘으로 충분하고, 늘 떠 있던 x가 사라진다). */
+:root [data-slot='toast-list'] {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+:root [data-slot='toast-list'] > li {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+@media (hover: none) {
+  :root [data-slot='toast-region'] [aria-label='Close'] {
+    opacity: 0;
+  }
+}
