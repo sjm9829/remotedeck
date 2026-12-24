@@ -129,6 +129,8 @@
 .master-pane {
   min-width: 0;
   display: grid;
+  /* A nowrap row must truncate, not widen the implicit auto column. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   /* 2026-11-26: scroll-to-detail / back-to-list land under the sticky top bar. */
   scroll-margin-top: var(--space-3);
@@ -247,8 +249,11 @@
 [data-glass-moving] [data-glass-highlight] {
   opacity: 0;
 }
-[data-glass-host] > [role="tab"] > :not([data-glass-highlight]),
-[data-glass-host] > [role="radio"] > :not([data-glass-highlight]) {
+/* 2026-12-23: a direct-child .count badge (e.g. the phone tab bar's inbox
+   count) keeps its own absolute overlay position; forcing it relative/inline-flex
+   drops it into the label row under the icon. */
+[data-glass-host] > [role="tab"] > :not([data-glass-highlight]):not(.count),
+[data-glass-host] > [role="radio"] > :not([data-glass-highlight]):not(.count) {
   position: relative;
   z-index: var(--z-base);
   display: inline-flex;
@@ -417,7 +422,7 @@ button {
   font: inherit;
   cursor: pointer;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-7);
   padding: 0 16px;
   min-height: var(--control-md);
   background: var(--accent);
@@ -472,7 +477,7 @@ a.button {
   align-items: center;
   min-height: var(--control-md);
   padding: 0 16px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-7);
   background: var(--surface-2);
   color: var(--text);
   font-size: var(--font-13);
@@ -726,6 +731,7 @@ dialog.ui-sheet--full[open] {
 }
 
 .pane-header {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 10px;

@@ -209,6 +209,16 @@ select.app-select {
   background: transparent;
 }
 
+/* Phone: the touch-sized control row. */
+@media (max-width: 767px) {
+  input.app-search,
+  .app-search input,
+  select.app-select {
+    height: var(--control-lg);
+    min-height: var(--control-lg);
+  }
+}
+
 /* List rows: messages, notes, hosts. */
 button.app-row,
 a.app-row,
@@ -307,17 +317,17 @@ html[data-host-overlay] .host-overlay-bar {
    own content (min-height + paddings + whatever its buttons and tabs measured),
    so on the same iPhone PostDesk, Inkwell and FrameLab ended 5-11pt apart and
    none lined up with the Workbench's own screens. The bar is now one fixed
-   box: the top pad, one 44px control row, the bottom pad and the hairline —
-   the same box as the Workbench's phone .pane-header. Scoped to .pane-header
-   so a bar that is not a header line (RemoteDeck's session tabs) keeps its
-   own height. */
+   box: the top pad, one 44px control row, the 4px bottom pad and the hairline —
+   57px on a plain phone, the same as the Workbench's phone .pane-header.
+   Scoped to .pane-header so a bar that is not a header line (RemoteDeck's
+   session tabs) keeps its own height. */
 @media (max-width: 767px) {
   :root .pane-header.tool-shell-head,
   :root .pane-header.host-overlay-bar {
     box-sizing: border-box;
-    height: calc(max(var(--space-2), var(--safe-top)) + var(--control-lg) + var(--space-2) + 1px);
+    height: calc(max(var(--space-2), var(--safe-top)) + var(--control-lg) + var(--space-1) + 1px);
     padding-top: max(var(--space-2), var(--safe-top));
-    padding-bottom: var(--space-2);
+    padding-bottom: var(--space-1);
     flex-wrap: nowrap;
     align-items: center;
   }

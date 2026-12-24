@@ -46,9 +46,9 @@
   --rd-glow: var(--login-glow);
   --rd-toast: var(--accent);
   --rd-toast-fg: var(--accent-text);
-  --rd-primary: var(--info-tint);
-  --rd-primary-hover: var(--info-tint-hover);
-  --rd-primary-fg: var(--info);
+  --rd-primary: var(--primary-bg);
+  --rd-primary-hover: var(--primary-bg-hover);
+  --rd-primary-fg: var(--primary-text);
   --rd-on-accent: var(--accent-text);
   --rd-hover: var(--focus-glow);
   --rd-shadow: var(--shadow-color);

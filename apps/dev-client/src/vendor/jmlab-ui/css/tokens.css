@@ -70,6 +70,10 @@
   /* 2026-12-14: flat primary/danger hover deepens the 12% tint to 20%. */
   --info-tint-hover: color-mix(in srgb, var(--info) 20%, transparent);
   --danger-tint-hover: color-mix(in srgb, var(--danger) 20%, transparent);
+  /* Primary button colours (2026-12-24): changing these three lines recolours every primary button in every app. */
+  --primary-bg: var(--info-tint);
+  --primary-bg-hover: var(--info-tint-hover);
+  --primary-text: var(--info);
 
   --radius: 12px;
   --space-1: 4px;

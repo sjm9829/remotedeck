@@ -31,8 +31,8 @@ button.bg-info[data-glass-host] {
 /* 2026-12-14: the composer send keeps the accent but as a low-saturation tint;
    a solid blue circle was the loudest element on the thread screen. */
 :root button.send.bg-info[data-glass-host] {
-  background: var(--info-tint);
-  color: var(--info);
+  background: var(--primary-bg);
+  color: var(--primary-text);
 }
 :root button.send.bg-info[data-glass-host]:disabled {
   background: var(--surface-3);
@@ -367,8 +367,8 @@ button.new-thread:not([data-glass-host]),
    tint read as a pink pill on the light theme), irreversible confirmations
    solid danger. */
 :root button.bg-info:not([data-glass-host]) {
-  background: var(--info-tint);
-  color: var(--info);
+  background: var(--primary-bg);
+  color: var(--primary-text);
 }
 :root button.bg-info:not([data-glass-host]):disabled {
   background: var(--surface-3);
@@ -384,8 +384,8 @@ button.new-thread:not([data-glass-host]),
   color: var(--on-danger);
 }
 :root button.bg-info:not([data-glass-host]):active:not(:disabled) {
-  background: var(--info-tint);
-  color: var(--info);
+  background: var(--primary-bg);
+  color: var(--primary-text);
   opacity: 0.9;
 }
 :root button.bg-danger:not([data-glass-host]):active:not(:disabled) {
@@ -401,8 +401,8 @@ button.new-thread:not([data-glass-host]),
 }
 @media (hover: hover) {
   :root button.bg-info:not([data-glass-host]):hover:not(:disabled) {
-    background: var(--info-tint-hover);
-    color: var(--info);
+    background: var(--primary-bg-hover);
+    color: var(--primary-text);
   }
   :root button.bg-danger:not([data-glass-host]):hover:not(:disabled) {
     background: var(--surface-3);
