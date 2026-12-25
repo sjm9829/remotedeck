@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attachInput, findAttachHost, findHostByAddress, parseAttachRequest, parseOpenHostRequest, WORKBENCH_ATTACH_TYPE, WORKBENCH_OPEN_HOST_TYPE } from '../workbench-attach.js';
+import { attachInput, findAttachHost, findHostByAddress, openHostFromSearch, parseAttachRequest, parseOpenHostRequest, WORKBENCH_ATTACH_TYPE, WORKBENCH_OPEN_HOST_TYPE } from '../workbench-attach.js';
 
 const ORIGIN = 'https://workbench.example';
 const message = (data: unknown, origin = ORIGIN) => ({ origin, data });
@@ -25,6 +25,11 @@ describe('Workbench attach request', () => {
     }
     expect(parseAttachRequest(message(null), ORIGIN)).toBeNull();
     expect(parseAttachRequest(message('wb-claude-abc'), ORIGIN)).toBeNull();
+  });
+
+  it('reads the address from a standalone window link, with the same rule', () => {
+    expect(openHostFromSearch('?standalone=1&host=192.168.1.60')).toBe('192.168.1.60');
+    for (const search of ['', '?standalone=1', '?host=', '?host=-oProxyCommand%3Dx', '?host=h%3Bid']) expect(openHostFromSearch(search), search).toBeNull();
   });
 
   it('finds the saved host by address and user', () => {

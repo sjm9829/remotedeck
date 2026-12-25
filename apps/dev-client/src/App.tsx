@@ -22,7 +22,7 @@ import { QuickConnect } from './QuickConnect.js';
 import { ResumeSessions } from './ResumeSessions.js';
 import { saveTabState, loadTabState, type PersistedTabState } from './session-persistence.js';
 import { clearPaneState } from './pane-persistence.js';
-import { attachInput, findAttachHost, findHostByAddress, parseAttachRequest, parseOpenHostRequest, REMOTEDECK_READY_TYPE, type AttachRequest } from './workbench-attach.js';
+import { attachInput, findAttachHost, findHostByAddress, openHostFromSearch, parseAttachRequest, parseOpenHostRequest, REMOTEDECK_READY_TYPE, type AttachRequest } from './workbench-attach.js';
 import { Dialog, trapTabWithin, useDialogFocus } from './Dialog.js';
 import { WorkspacePane } from './WorkspacePane.js';
 import { DesktopPane } from './DesktopPane.js';
@@ -268,7 +268,13 @@ export function App() {
   // 2026-11-23: Workbench "터미널에서 이어가기" — the embedding Workbench (same origin)
   // asks for a tab on a saved host that attaches to its tmux session. Tell it we listen.
   const [pendingAttach, setPendingAttach] = useState<AttachRequest | null>(null);
-  const [pendingAddress, setPendingAddress] = useState<string | null>(null);
+  const [pendingAddress, setPendingAddress] = useState<string | null>(() => typeof window === 'undefined' ? null : openHostFromSearch(window.location?.search ?? ''));
+  useEffect(() => { // one request: a reload must not open the tab again
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('host')) return;
+    url.searchParams.delete('host');
+    window.history.replaceState(window.history.state, '', url);
+  }, []);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => { const request = parseAttachRequest(event, window.location.origin); if (request) setPendingAttach(request); const address = parseOpenHostRequest(event, window.location.origin); if (address) setPendingAddress(address); };
     window.addEventListener('message', onMessage);

@@ -55,6 +55,13 @@ export function parseOpenHostRequest(event: { origin: string; data: unknown }, o
   return typeof data.address === 'string' && HOST_ADDRESS.test(data.address) ? data.address : null;
 }
 
+/** 2026-12-26: Servers in its own window has no frame to message, so it opens
+ *  /remotedeck/?standalone=1&host=<address>. Same rule as the message. */
+export function openHostFromSearch(search: string): string | null {
+  const address = new URLSearchParams(search).get('host');
+  return address && HOST_ADDRESS.test(address) ? address : null;
+}
+
 /** The saved SSH host at this address (a remote desktop there has no terminal); with several accounts there, the most recently used one, else the first. */
 export function findHostByAddress<T extends { id: string; hostname: string; protocol: string }>(hosts: readonly T[], address: string, recentIds: readonly string[] = []): T | null {
   const matches = hosts.filter((host) => host.protocol === 'ssh' && host.hostname.toLowerCase() === address.toLowerCase());
