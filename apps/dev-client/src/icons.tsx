@@ -13,6 +13,7 @@ export const IconUpload = () => <Svg><path d="M12 16V5" /><path d="M7.5 9.5 12 5
 export const IconUp = () => <Svg><path d="M12 19V6" /><path d="M6.5 11.5 12 6l5.5 5.5" /></Svg>;
 export const IconColumns = () => <Svg><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M12 4v16" /></Svg>;
 export const IconDockRight = () => <Svg><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M14 4v16" /></Svg>;
+export const IconDockLeft = () => <Svg><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M10 4v16" /></Svg>;
 export const IconDockBottom = () => <Svg><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 14h18" /></Svg>;
 export const IconChevronDown = () => <Svg><path d="m6 9 6 6 6-6" /></Svg>;
 export const IconSearch = ({ size }: IconSize) => <Svg size={size}><circle cx="11" cy="11" r="7" /><path d="m20.5 20.5-4.6-4.6" /></Svg>;

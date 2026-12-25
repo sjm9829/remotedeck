@@ -242,11 +242,11 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-mobile-keys { display: none; }
 .rd-workspace-toolbar { min-height: var(--app-bar-h); flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4); border-bottom: 1px solid var(--border-soft); background: var(--glass-surface); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); backdrop-filter: blur(var(--glass-blur)) saturate(140%); box-shadow: inset 0 1px 0 var(--glass-highlight); }
 .rd-workspace-toolbar button { min-height: 32px; padding: 0 14px; font-size: var(--font-13); }
-.rd-target { min-width: 0; margin-right: 8px; }
+.rd-target { min-width: 0; margin-right: auto; }
 .rd-target strong, .rd-target span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-target strong { color: var(--rd-fg-strong); }
 .rd-target span { color: var(--rd-muted); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; }
-.rd-state { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--rd-muted); white-space: nowrap; font-size: 11px; }
+.rd-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--rd-muted); white-space: nowrap; font-size: 11px; }
 .rd-state::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--rd-faint); vertical-align: 1px; }
 .rd-state--attached { color: var(--rd-ok); }
 .rd-state--attached::before, .rd-state--ready::before { background: var(--rd-ok); }
@@ -301,6 +301,9 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-term-status-item dd { margin: 0; color: var(--text); font-weight: 600; }
 .rd-terminal-pane[data-collapsed="true"] .rd-term-status { display: none; }
 .rd-pane-title, .rd-terminal-title { height: 32px; flex: 0 0 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 9px; border-bottom: 1px solid var(--rd-border); background: var(--rd-title); color: var(--rd-muted); font-size: 12px; text-transform: none; letter-spacing: 0; }
+/* The expanded terminal needs no 32px title bar: the workspace toolbar (SSH 접기/펼치기)
+   and the bottom status bar cover its job. It returns when the terminal is collapsed. */
+.rd-terminal-pane[data-slim="true"] > .rd-terminal-title { display: none; }
 .rd-pane-title-actions { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--rd-muted); text-transform: none; letter-spacing: 0; }
 .rd-pane-title-actions > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-pane-title .error { color: var(--rd-danger) !important; }
@@ -549,7 +552,7 @@ html[data-host-overlay] .rd-session-tabs {
   /* Phones: one compact toolbar row (name · status · font · reconnect) and no terminal title bar,
      so the terminal keeps its height when the on-screen keyboard is open. */
   .rd-workspace-toolbar { min-height: 0; flex-wrap: nowrap; padding: 3px 7px; gap: 5px; }
-  .rd-workspace-toolbar .rd-target { flex: 0 1 auto; margin-right: 0; max-width: 40%; }
+  .rd-workspace-toolbar .rd-target { flex: 0 1 auto; max-width: 40%; }
   .rd-workspace-toolbar .rd-target span { display: none; }
   .rd-workspace-toolbar .rd-state { order: 0; width: auto; flex: 1 1 0; text-align: right; }
   .rd-font-size { display: none; }
@@ -573,7 +576,6 @@ html[data-host-overlay] .rd-session-tabs {
   .rd-terminal-pane[data-collapsed="true"] .rd-terminal-wrap { display: block; }
   .rd-sftp-pane[data-collapsed="true"] .rd-sftp-body { display: flex; }
   .rd-pane-collapse { display: none; }
-  .rd-session-id { display: none; }
   .rd-font-btn { min-height: 28px; min-width: 36px; }
   .rd-split[data-mobile-view="terminal"] .rd-sftp-pane, .rd-split[data-mobile-view="terminal"] .rd-sftp-pane *,
   .rd-split[data-mobile-view="files"] .rd-terminal-pane, .rd-split[data-mobile-view="files"] .rd-terminal-pane * { visibility: hidden; pointer-events: none; }
@@ -647,7 +649,16 @@ html[data-host-overlay] .rd-session-tabs {
 }
 
 @media (pointer: fine) {
-  .rd-sftp-col > .rd-path-row, .rd-sftp-col > .rd-file-tools, .rd-sftp-col > .rd-file-head, .rd-sftp-col > .rd-filelist, .rd-sftp-col > .rd-file-status { min-width: 440px; }
+  /* Narrow (resized or dual) columns hide detail columns instead of forcing a
+     horizontal scrollbar; the row's title tooltip still shows 수정일/크기. */
+  @container sftpcol (max-width: 419px) {
+    .rd-col-mtime { display: none; }
+    .rd-file-head, .rd-file-row { grid-template-columns: 28px minmax(0, 1fr) 68px 30px; }
+  }
+  @container sftpcol (max-width: 319px) {
+    .rd-col-size { display: none; }
+    .rd-file-head, .rd-file-row { grid-template-columns: 26px minmax(0, 1fr) 28px; }
+  }
   .rd-sftp-pane .rd-file-row { min-height: 26px; }
   .rd-sftp-pane .rd-row-more { width: 24px; height: 24px; min-width: 24px; min-height: 24px; }
 }
