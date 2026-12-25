@@ -297,9 +297,16 @@ export function App() {
   useEffect(() => {
     if (!pendingAddress || catalogState === 'loading') return;
     setPendingAddress(null);
+    if (catalogState !== 'ready') {
+      const message = `호스트 목록을 불러오지 못해 ${pendingAddress} 터미널을 열지 못했습니다. 목록을 새로고침한 뒤 다시 시도하세요.`;
+      setCatalogNotice(message); window.alert(message); return;
+    }
     const recentIds = Object.keys(recent).sort((a, b) => recent[b] - recent[a]);
-    const host = catalogState === 'ready' ? findHostByAddress(hosts, pendingAddress, recentIds) : null;
-    if (!host) { window.alert(`${pendingAddress} 호스트가 RemoteDeck에 없습니다. 호스트를 추가한 뒤 다시 여세요.`); return; }
+    const host = findHostByAddress(hosts, pendingAddress, recentIds);
+    if (!host) {
+      const message = `${pendingAddress} 호스트가 RemoteDeck에 없습니다. 호스트를 추가한 뒤 다시 여세요.`;
+      setCatalogNotice(message); window.alert(message); return;
+    }
     selectHost(host);
     // selectHost only reads the current tabs and setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
