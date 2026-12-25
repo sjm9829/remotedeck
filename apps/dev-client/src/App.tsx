@@ -22,7 +22,7 @@ import { QuickConnect } from './QuickConnect.js';
 import { ResumeSessions } from './ResumeSessions.js';
 import { saveTabState, loadTabState, type PersistedTabState } from './session-persistence.js';
 import { clearPaneState } from './pane-persistence.js';
-import { attachInput, findAttachHost, parseAttachRequest, REMOTEDECK_READY_TYPE, type AttachRequest } from './workbench-attach.js';
+import { attachInput, findAttachHost, findHostByAddress, parseAttachRequest, parseOpenHostRequest, REMOTEDECK_READY_TYPE, type AttachRequest } from './workbench-attach.js';
 import { Dialog, trapTabWithin, useDialogFocus } from './Dialog.js';
 import { WorkspacePane } from './WorkspacePane.js';
 import { DesktopPane } from './DesktopPane.js';
@@ -268,8 +268,9 @@ export function App() {
   // 2026-11-23: Workbench "터미널에서 이어가기" — the embedding Workbench (same origin)
   // asks for a tab on a saved host that attaches to its tmux session. Tell it we listen.
   const [pendingAttach, setPendingAttach] = useState<AttachRequest | null>(null);
+  const [pendingAddress, setPendingAddress] = useState<string | null>(null);
   useEffect(() => {
-    const onMessage = (event: MessageEvent) => { const request = parseAttachRequest(event, window.location.origin); if (request) setPendingAttach(request); };
+    const onMessage = (event: MessageEvent) => { const request = parseAttachRequest(event, window.location.origin); if (request) setPendingAttach(request); const address = parseOpenHostRequest(event, window.location.origin); if (address) setPendingAddress(address); };
     window.addEventListener('message', onMessage);
     if (window.parent !== window) window.parent.postMessage({ type: REMOTEDECK_READY_TYPE }, window.location.origin);
     return () => window.removeEventListener('message', onMessage);
@@ -292,6 +293,17 @@ export function App() {
       setDrawerOpen(false); drawerButtonRef.current?.focus();
     } else openHost(host);
   };
+  // 2026-12-25: Workbench Servers page "터미널" — same as picking the host from the list.
+  useEffect(() => {
+    if (!pendingAddress || catalogState === 'loading') return;
+    setPendingAddress(null);
+    const recentIds = Object.keys(recent).sort((a, b) => recent[b] - recent[a]);
+    const host = catalogState === 'ready' ? findHostByAddress(hosts, pendingAddress, recentIds) : null;
+    if (!host) { window.alert(`${pendingAddress} 호스트가 RemoteDeck에 없습니다. 호스트를 추가한 뒤 다시 여세요.`); return; }
+    selectHost(host);
+    // selectHost only reads the current tabs and setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingAddress, catalogState, hosts]);
   const saveHost = async (draft: HostDraft, newCredential: NewCredentialDraft, clearSecret: () => void) => {
     if (!client) return;
     const port = Number(draft.port);

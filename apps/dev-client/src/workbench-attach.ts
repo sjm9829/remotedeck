@@ -40,3 +40,23 @@ export function findAttachHost<T extends { hostname: string; username: string }>
 export function attachInput(request: AttachRequest): string {
   return `tmux attach -t ${request.session}\r`;
 }
+
+// 2026-12-25: Workbench Servers page "터미널". {type: 'workbench.open-host', address}
+// opens (or re-activates) the tab of the saved host with that address. It
+// carries no command: the tab is a plain shell, as if picked from the list.
+export const WORKBENCH_OPEN_HOST_TYPE = 'workbench.open-host';
+const HOST_ADDRESS = /^[0-9A-Za-z][0-9A-Za-z.:-]{0,252}$/;
+
+/** The address an open-host message asks for, or null; same-origin only, like the attach request. */
+export function parseOpenHostRequest(event: { origin: string; data: unknown }, ownOrigin: string): string | null {
+  if (!ownOrigin || event.origin !== ownOrigin) return null;
+  const data = event.data as { type?: unknown; address?: unknown } | null;
+  if (!data || typeof data !== 'object' || data.type !== WORKBENCH_OPEN_HOST_TYPE) return null;
+  return typeof data.address === 'string' && HOST_ADDRESS.test(data.address) ? data.address : null;
+}
+
+/** The saved SSH host at this address (a remote desktop there has no terminal); with several accounts there, the most recently used one, else the first. */
+export function findHostByAddress<T extends { id: string; hostname: string; protocol: string }>(hosts: readonly T[], address: string, recentIds: readonly string[] = []): T | null {
+  const matches = hosts.filter((host) => host.protocol === 'ssh' && host.hostname.toLowerCase() === address.toLowerCase());
+  return recentIds.map((id) => matches.find((host) => host.id === id)).find(Boolean) ?? matches[0] ?? null;
+}

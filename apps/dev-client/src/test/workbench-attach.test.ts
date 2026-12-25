@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attachInput, findAttachHost, parseAttachRequest, WORKBENCH_ATTACH_TYPE } from '../workbench-attach.js';
+import { attachInput, findAttachHost, findHostByAddress, parseAttachRequest, parseOpenHostRequest, WORKBENCH_ATTACH_TYPE, WORKBENCH_OPEN_HOST_TYPE } from '../workbench-attach.js';
 
 const ORIGIN = 'https://workbench.example';
 const message = (data: unknown, origin = ORIGIN) => ({ origin, data });
@@ -34,5 +34,27 @@ describe('Workbench attach request', () => {
     ];
     expect(findAttachHost(hosts, { session: 'wb-cmd-x', user: 'sjm9829', hostname: '192.168.1.80' })?.id).toBe('b');
     expect(findAttachHost(hosts, { session: 'wb-cmd-x', user: 'sjm9829', hostname: '192.168.1.81' })).toBeNull();
+  });
+});
+
+describe('Workbench open-host request', () => {
+  it('takes only an address, only from the same origin', () => {
+    const ok = { type: WORKBENCH_OPEN_HOST_TYPE, address: '192.168.1.60' };
+    expect(parseOpenHostRequest(message(ok), ORIGIN)).toBe('192.168.1.60');
+    expect(parseOpenHostRequest(message(ok, 'https://evil.example'), ORIGIN)).toBeNull();
+    expect(parseOpenHostRequest(message(ok), '')).toBeNull();
+    expect(parseOpenHostRequest(message({ ...ok, type: WORKBENCH_ATTACH_TYPE }), ORIGIN)).toBeNull();
+    for (const address of ['', '-oProxyCommand=x', 'h;id', 'u@h', 'h\rid', 5, null]) {
+      expect(parseOpenHostRequest(message({ ...ok, address }), ORIGIN), String(address)).toBeNull();
+    }
+    expect(parseAttachRequest(message(ok), ORIGIN)).toBeNull();
+  });
+
+  it('finds the saved host by address, preferring the account used last', () => {
+    const hosts = [{ id: 'rdp', hostname: '10.0.0.1', protocol: 'rdp' }, { id: 'a', hostname: '10.0.0.1', protocol: 'ssh' }, { id: 'b', hostname: '10.0.0.1', protocol: 'ssh' }, { id: 'c', hostname: 'NAS.local', protocol: 'ssh' }];
+    expect(findHostByAddress(hosts, '10.0.0.1')?.id).toBe('a');
+    expect(findHostByAddress(hosts, '10.0.0.1', ['rdp', 'c', 'b', 'a'])?.id).toBe('b');
+    expect(findHostByAddress(hosts, 'nas.local')?.id).toBe('c');
+    expect(findHostByAddress(hosts, '10.0.0.2')).toBeNull();
   });
 });
