@@ -8,8 +8,9 @@ interface Props {
   id?: string;
   variant?: 'bottom' | 'full' | 'center';
   closeDisabled?: boolean;
-  /** 2026-12-05: a node (an icon) or text. The button always carries
-   *  aria-label="닫기", so an icon close stays accessible. */
+  /** 2026-12-05: a node (an icon) or text. An icon close carries
+   *  aria-label="닫기". 2026-12-25: a text close is named by its own text,
+   *  so "취소" is announced as 취소. */
   closeLabel?: ReactNode;
   /** 2026-12-16: omit the header close icon (the phone page switcher closes
    *  by tapping outside or dragging down). */
@@ -287,7 +288,7 @@ export function Sheet({
           <div className="ui-sheet-head-actions">
             {headerExtra}
             {showClose ? (
-              <button type="button" className="secondary small ui-sheet-close" aria-label="닫기" disabled={closeDisabled} onClick={requestClose}>
+              <button type="button" className="secondary small ui-sheet-close" aria-label={typeof closeLabel === 'string' ? closeLabel : '닫기'} disabled={closeDisabled} onClick={requestClose}>
                 {closeLabel}
               </button>
             ) : null}
