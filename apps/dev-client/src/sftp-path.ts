@@ -24,6 +24,32 @@ export function joinSftpPath(base: string, name: string): string {
   return normalizeSftpPath(normalizedBase ? `${normalizedBase}/${name}` : name);
 }
 
+export interface SftpBreadcrumb { label: string; path: string }
+
+/** One clickable segment of the current SFTP path; the root is always `{ label: '/', path: '' }`. */
+export function sftpBreadcrumbs(path: string): SftpBreadcrumb[] {
+  const parts = path.split('/').filter((part) => part !== '' && part !== '.');
+  const crumbs: SftpBreadcrumb[] = [{ label: '/', path: '' }];
+  let current = '';
+  for (const part of parts) {
+    current = current ? `${current}/${part}` : part;
+    crumbs.push({ label: part, path: current });
+  }
+  return crumbs;
+}
+
+/** Absolute POSIX path for a relative SFTP path ('' is the root '/'), single-quoted for the shell. */
+export function shellQuotePath(sftpPath: string): string {
+  const parts = sftpPath.split('/').filter((part) => part !== '' && part !== '.');
+  const absolute = `/${parts.join('/')}`;
+  return `'${absolute.replaceAll(`'`, `'\\''`)}'`;
+}
+
+/** `cd '<quoted absolute path>'` — typed into the SSH terminal to follow the file pane. */
+export function cdCommandForSftpPath(sftpPath: string): string {
+  return `cd ${shellQuotePath(sftpPath)}`;
+}
+
 export function parentSftpPath(path: string): string {
   const parts = normalizeSftpPath(path).split('/').filter(Boolean);
   parts.pop();

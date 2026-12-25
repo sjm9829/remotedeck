@@ -52,6 +52,15 @@ export function formatMtime(mtimeSeconds: number | undefined, now: Date = new Da
 
 export interface SelectionSummary { count: number; files: number; folders: number; bytes: number }
 
+/** Hidden-file toggle + quick name filter: dot entries drop when hidden, matching names (case-insensitive) stay. */
+export function filterEntries<T extends SftpEntry>(entries: readonly T[], opts: { query: string; showHidden: boolean }): T[] {
+  const needle = opts.query.trim().toLocaleLowerCase();
+  return entries.filter((entry) => {
+    if (!opts.showHidden && entry.name.startsWith('.')) return false;
+    return needle === '' || entry.name.toLocaleLowerCase().includes(needle);
+  });
+}
+
 /** Totals for the status bar: how many items are selected and the combined size of the files. */
 export function summarizeSelection(entries: readonly SftpEntry[], selected: ReadonlySet<string>): SelectionSummary {
   let files = 0; let folders = 0; let bytes = 0;

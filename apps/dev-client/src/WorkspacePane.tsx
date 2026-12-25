@@ -26,10 +26,10 @@ import { DEFAULT_SFTP_HEIGHT, MAX_SFTP_HEIGHT, MIN_SFTP_HEIGHT, clampSftpHeight,
 import { describeError } from './error-text.js';
 import { MOBILE_KEY_ROWS, REPEAT_DELAY_MS, REPEAT_INTERVAL_MS, EMPTY_MODIFIER_BAR, afterModifierUse, buttonPress, resolveKeyboardKey, tapModifier, type ModifierBar, type MobileKey } from './mobile-keys.js';
 import { createKeyRepeat, type KeyRepeatController } from './key-repeat.js';
-import { joinSftpPath, normalizeSftpPath, parentSftpPath } from './sftp-path.js';
-import { formatMtime, formatSize, listingSummary, sortEntries, summarizeSelection, type SortKey, type SortDir } from './sftp-list.js';
+import { cdCommandForSftpPath, joinSftpPath, normalizeSftpPath, parentSftpPath, sftpBreadcrumbs } from './sftp-path.js';
+import { filterEntries, formatMtime, formatSize, listingSummary, sortEntries, summarizeSelection, type SortKey, type SortDir } from './sftp-list.js';
 import { DEFAULT_SFTP_WIDTH, MIN_SFTP_WIDTH, canDockRight, clampSftpWidth, effectiveDock, initialDock, resizeSftpWidthWithKey } from './dock-layout.js';
-import { IconChevronDown, IconClose, IconColumns, IconDockBottom, IconDockLeft, IconFile, IconFolder, IconFolderPlus, IconMore, IconRefresh, IconSearch, IconUp, IconUpload } from './icons.js';
+import { IconChevronDown, IconClose, IconColumns, IconDockBottom, IconDockLeft, IconEdit, IconEye, IconEyeOff, IconFile, IconFolder, IconFolderPlus, IconMore, IconRefresh, IconSearch, IconTerminal, IconUp, IconUpload } from './icons.js';
 import { RECONNECT_LABELS, terminalOverlay, type SshUiState } from './terminal-overlay.js';
 import { DEFAULT_SPLIT, clampSplit, otherSide, planBulkMove, planMove, resizeSplitWithKey, type PaneSide } from './dual-pane.js';
 import { createSftpUnmountCleanup } from './sftp-cleanup.js';
@@ -205,6 +205,9 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const [pathDrafts, setPathDrafts] = useState<{ a: string | null; b: string | null }>({ a: null, b: null });
   const toggleSort = (key: SortKey) => { if (key === sortKey) setSortDir((current) => current === 'asc' ? 'desc' : 'asc'); else { setSortKey(key); setSortDir('asc'); } };
   const sortedFiles = useMemo(() => sortEntries(sftpFiles, sortKey, sortDir), [sftpFiles, sortKey, sortDir]);
+  // Hidden-file toggle (shared by both panes) and a quick name filter per pane; navigating resets that side's filter.
+  const [showHidden, setShowHidden] = useState(true);
+  const [fileFilters, setFileFilters] = useState<{ a: string; b: string }>({ a: '', b: '' });
   const [sftpBusy, setSftpBusy] = useState(false);
   // Byte-level progress of the current upload (XHR onprogress), shown in the pane title.
   const [uploadProgress, setUploadProgress] = useState<{ name: string; percent: number } | null>(null);
@@ -227,6 +230,10 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const dragSplitRef = useRef<{ pointerId: number; startX: number; rectWidth: number; startSplit: number } | null>(null);
   const uploadTarget = useRef<{ side: PaneSide; dir: string }>({ side: 'a', dir: '' });
   const sortedB = useMemo(() => sortEntries(bFiles, sortKey, sortDir), [bFiles, sortKey, sortDir]);
+  // What the list actually shows after the hidden toggle and the name filter: selection,
+  // select-all, and the row list all work on this, so invisible rows are never acted on.
+  const displayedA = useMemo(() => filterEntries(sortedFiles, { query: fileFilters.a, showHidden }), [sortedFiles, fileFilters.a, showHidden]);
+  const displayedB = useMemo(() => filterEntries(sortedB, { query: fileFilters.b, showHidden }), [sortedB, fileFilters.b, showHidden]);
   const pathRefOf = (side: PaneSide) => side === 'a' ? sftpPathRef : bPathRef;
   const filesRefOf = (side: PaneSide) => side === 'a' ? sftpFilesRef : bFilesRef;
   useEffect(() => { bPathRef.current = bPath; }, [bPath]);
@@ -240,7 +247,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const [batchConflicts, setBatchConflicts] = useState<string[] | null>(null);
   const selOf = (side: PaneSide): Selection => side === 'a' ? selA : selB;
   const setSelOf = (side: PaneSide) => (side === 'a' ? setSelA : setSelB);
-  const namesOf = (side: PaneSide) => (side === 'a' ? sortedFiles : sortedB).map((entry) => entry.name);
+  const namesOf = (side: PaneSide) => (side === 'a' ? displayedA : displayedB).map((entry) => entry.name);
   const entryOf = (side: PaneSide, name: string) => (side === 'a' ? sortedFiles : sortedB).find((entry) => entry.name === name);
   // Keep selections valid across refreshes/navigation: drop entries that vanished.
   useEffect(() => { setSelA((current) => pruneSelection(current, sftpFiles.map((entry) => entry.name))); }, [sftpFiles]);
@@ -660,7 +667,15 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const toggleSftpCollapsed = () => setCollapsedPanes((current) => togglePaneCollapse(current, 'sftp'));
   const approveSftpTrust = async () => { if (!sftpTrust) return; setSftpBusy(true); setSftpError(''); try { await client.trustSftpSession(sftpTrust.id); sftpIdRef.current = sftpTrust.id; if (!mountedRef.current) { closeRemoteSessionOnce(sftpTrust.id, closedSftpSessionIdsRef.current, (id) => client.closeSftpSession(id)); return; } setSftpId(sftpTrust.id); setSftpTrust(null); await loadInitialFiles(sftpTrust.id); } catch (error) { if (mountedRef.current) setSftpError(describeError(error)); } finally { if (mountedRef.current) setSftpBusy(false); } };
   const runSftp = async (action: (id: string) => Promise<void>) => { setSftpBusy(true); setSftpError(''); try { await runSftpAction(action); } catch (error) { setSftpError(describeError(error)); } finally { setSftpBusy(false); } };
-  const navigate = (side: PaneSide, path: string) => { if (sftpId) void runSftp((id) => loadSide(side, id, path)); };
+  const navigate = (side: PaneSide, path: string) => { setFileFilters((current) => ({ ...current, [side]: '' })); if (sftpId) void runSftp((id) => loadSide(side, id, path)); };
+  // Types `cd '<path>'` into the SSH terminal so it follows the file pane's folder.
+  const sendCdToTerminal = (sftpDir: string) => {
+    const socket = wsRef.current;
+    if (socket?.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ type: 'input', data: { data: `${cdCommandForSftpPath(sftpDir)}\n` } }));
+    termRef.current?.focus();
+    notifyRef.current(`터미널 이동 · ${sftpDir ? `/${sftpDir}` : '/'}`);
+  };
   const runPrompt = async () => { if (!prompt || !sftpId || !promptValue.trim()) return; const value = promptValue.trim(); const side = prompt.side; const dir = pathRefOf(side).current; await runSftp(async (id) => { if (prompt.mode === 'mkdir') await client.sftpMkdir(id, joinSftpPath(dir, value)); else await client.sftpRename(id, joinSftpPath(dir, prompt.from), joinSftpPath(dir, value)); await loadSide(side, id, dir); notifyRef.current(prompt.mode === 'mkdir' ? '폴더를 만들었습니다' : '이름을 변경했습니다'); }); setPrompt(null); };
   const confirmDelete = async () => { if (!confirm || !sftpId) return; const side = confirm.side; const dir = pathRefOf(side).current; await runSftp(async (id) => { const path = joinSftpPath(dir, confirm.name); if (confirm.kind === 'dir') await client.sftpDeleteDir(id, path); else await client.sftpDeleteFile(id, path); await loadSide(side, id, dir); notifyRef.current('삭제했습니다'); }); setConfirm(null); };
   const selectUpload = async (event: ChangeEvent<HTMLInputElement>, side: PaneSide) => { const file = event.target.files?.[0]; event.target.value = ''; if (!file || !sftpId) return; const dir = pathRefOf(side).current; uploadTarget.current = { side, dir }; const result = await uploadFlow.select(filesRefOf(side).current.map((entry) => entry.name), file); if (result.overwrite) setOverwriteName(file.name); };
@@ -714,6 +729,8 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     if (action === 'open') { if (target) void openEntry(side, target); }
     else if (action === 'download') { for (const n of selectedInOrder(sel, namesOf(side))) { const e = entryOf(side, n); if (e && e.type === 'file') void download(n, side); } }
     else if (action === 'rename') { if (target) { setPromptValue(name); setPrompt({ mode: 'rename', from: name, side }); } }
+    else if (action === 'copy-path') { const fullPath = '/' + joinSftpPath(pathRefOf(side).current, name); void copyText(fullPath).then((ok) => notifyRef.current(ok ? '경로를 복사했습니다' : '복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요')); }
+    else if (action === 'cd-here') { if (target && target.type === 'directory') sendCdToTerminal(joinSftpPath(pathRefOf(side).current, name)); }
     else if (action === 'move') { for (const n of selectedInOrder(sel, namesOf(side))) { const e = entryOf(side, n); if (e) void moveEntry(side, e); } }
     else if (action === 'delete') {
       const names = sel.selected.has(name) ? selectedInOrder(sel, namesOf(side)) : [name];
@@ -803,12 +820,15 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const renderBrowser = (side: PaneSide, withGlobalControls: boolean) => {
     const path = side === 'a' ? sftpPath : bPath;
     const files = side === 'a' ? sftpFiles : bFiles;
-    const sorted = side === 'a' ? sortedFiles : sortedB;
+    const displayed = side === 'a' ? displayedA : displayedB;
+    const fileFilter = side === 'a' ? fileFilters.a : fileFilters.b;
     const sel = selOf(side);
     const selCount = sel.selected.size;
     const goto = (p: string) => navigate(side, p);
     const pathDraft = pathDrafts[side];
     const displayPath = path === '' ? '/' : `/${path}`;
+    const crumbs = sftpBreadcrumbs(path);
+    const startPathEdit = () => setPathDrafts((current) => ({ ...current, [side]: displayPath }));
     // Enter commits a typed path ("/etc", "etc", "/etc/" all work); Escape reverts.
     const commitPath = () => {
       const raw = pathDrafts[side];
@@ -821,30 +841,48 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       catch (error) { setSftpError(describeError(error)); return; }
       if (target !== path) navigate(side, target);
     };
-    const summary = summarizeSelection(files, sel.selected);
+    const summary = summarizeSelection(displayed, sel.selected);
     const sortMark = (key: SortKey) => sortKey === key ? (sortDir === 'asc' ? '▲' : '▼') : '';
     const ariaSort = (key: SortKey) => sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
-    const allSelected = files.length > 0 && selCount === files.length;
+    const allSelected = displayed.length > 0 && selCount === displayed.length;
     return <>
       <div className="rd-path-row">
         <Button iconOnly variant="ghost" size="sm" className="rd-tool" disabled={!path || sftpBusy} onClick={() => goto(parentSftpPath(path))} aria-label="상위 폴더" title="상위 폴더"><IconUp /></Button>
-        <input className="rd-path-input" type="text" aria-label="SFTP 경로" spellCheck={false} autoCapitalize="none" autoComplete="off" disabled={sftpBusy || !sftpId} value={pathDraft ?? displayPath}
-          onChange={(event) => setPathDrafts((current) => ({ ...current, [side]: event.target.value }))}
-          onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commitPath(); } else if (event.key === 'Escape') { event.preventDefault(); setPathDrafts((current) => ({ ...current, [side]: null })); } }}
-          onBlur={commitPath} />
+        {pathDraft === null
+          ? <>
+            <nav className="rd-breadcrumbs" aria-label="SFTP 경로" onClick={(event) => { if (event.target === event.currentTarget) startPathEdit(); }}>
+              {crumbs.map((crumb, index) => {
+                const last = index === crumbs.length - 1;
+                return <span className="rd-crumb-seg" key={crumb.path || '/'}>
+                  {index > 0 && <span className="rd-crumb-sep" aria-hidden="true">/</span>}
+                  <button type="button" className={`rd-crumb${last ? ' is-current' : ''}`} aria-current={last ? 'location' : undefined} title={crumb.path ? `/${crumb.path}` : '/'} onClick={() => goto(crumb.path)}>{crumb.label}</button>
+                </span>;
+              })}
+            </nav>
+            <Button iconOnly variant="ghost" size="sm" className="rd-tool" aria-label="경로 직접 입력" title="경로 직접 입력" onClick={startPathEdit}><IconEdit size={13} /></Button>
+          </>
+          : <input className="rd-path-input" type="text" aria-label="SFTP 경로" spellCheck={false} autoCapitalize="none" autoComplete="off" disabled={sftpBusy || !sftpId} value={pathDraft ?? displayPath} autoFocus
+            onChange={(event) => setPathDrafts((current) => ({ ...current, [side]: event.target.value }))}
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commitPath(); } else if (event.key === 'Escape') { event.preventDefault(); setPathDrafts((current) => ({ ...current, [side]: null })); } }}
+            onBlur={commitPath} />}
       </div>
       <div className="rd-file-tools">
         <Button iconOnly variant="ghost" size="sm" className="rd-tool" disabled={sftpBusy} onClick={() => goto(path)} aria-label="파일 새로고침" title="새로고침"><IconRefresh /></Button>
         <Button iconOnly variant="ghost" size="sm" className="rd-tool" disabled={sftpBusy} onClick={() => { setPromptValue(''); setPrompt({ mode: 'mkdir', side }); }} aria-label="새 폴더" title="새 폴더"><IconFolderPlus /></Button>
         <label className="icon rd-tool rd-upload" title="업로드" aria-label="업로드"><IconUpload /><input type="file" aria-label="업로드할 파일 선택" disabled={sftpBusy} onChange={(event) => void selectUpload(event, side)} /></label>
+        <Button iconOnly variant="ghost" size="sm" className="rd-tool" disabled={sshState !== 'attached' || !sftpId} aria-label="터미널에서 현재 폴더로 이동" title="터미널을 현재 폴더로 이동 (cd)" onClick={() => sendCdToTerminal(path)}><IconTerminal size={14} /></Button>
+        <Button iconOnly variant="ghost" size="sm" className="rd-tool" aria-pressed={showHidden} active={showHidden} aria-label="숨김 파일 표시" title={showHidden ? '숨김 파일(.으로 시작) 숨기기' : '숨김 파일(.으로 시작) 표시'} onClick={() => setShowHidden((current) => !current)}>{showHidden ? <IconEye size={14} /> : <IconEyeOff size={14} />}</Button>
         {withGlobalControls && <span className="rd-tool-group rd-desk-only"><span className="rd-tool-sep" aria-hidden="true" />
           <Button iconOnly size="sm" variant="ghost" className="rd-tool" active={dual} aria-pressed={dual} aria-label="SFTP 창 분할" title="두 개의 파일 창을 나란히 표시" onClick={toggleDual}><IconColumns /></Button>
           {dockAvailable && <Button iconOnly variant="ghost" size="sm" className="rd-tool" aria-label={dockMode === 'right' ? '파일 창을 아래로' : '파일 창을 왼쪽으로'} title={dockMode === 'right' ? '파일 창을 터미널 아래로 이동' : '파일 창을 터미널 왼쪽으로 이동'} onClick={toggleDock}>{dockMode === 'right' ? <IconDockBottom /> : <IconDockLeft />}</Button>}
           <Button iconOnly variant="ghost" size="sm" className="rd-tool" aria-label="SFTP 접기" aria-expanded={!sftpCollapsed} title="파일 창 접기" onClick={toggleSftpCollapsed}><IconChevronDown /></Button>
         </span>}
       </div>
+      <div className="rd-file-filter-row">
+        <input type="search" className="rd-file-filter" aria-label="현재 폴더 파일 필터" placeholder="파일 필터…" spellCheck={false} autoComplete="off" value={fileFilter} onChange={(event) => setFileFilters((current) => ({ ...current, [side]: event.target.value }))} />
+      </div>
       <div className="rd-file-head" role="row">
-        <span className="rd-check"><input type="checkbox" aria-label="전체 선택" checked={allSelected} ref={(element) => { if (element) element.indeterminate = selCount > 0 && !allSelected; }} disabled={files.length === 0} onChange={() => setSelOf(side)(allSelected ? clearSelection() : selectAll(sorted.map((entry) => entry.name)))} /></span>
+        <span className="rd-check"><input type="checkbox" aria-label="전체 선택" checked={allSelected} ref={(element) => { if (element) element.indeterminate = selCount > 0 && !allSelected; }} disabled={displayed.length === 0} onChange={() => setSelOf(side)(allSelected ? clearSelection() : selectAll(displayed.map((entry) => entry.name)))} /></span>
         <button className={`rd-file-th ${sortKey === 'name' ? 'active' : ''}`} role="columnheader" aria-sort={ariaSort('name')} onClick={() => toggleSort('name')}>이름 {sortMark('name')}</button>
         <button className={`rd-file-th rd-col-mtime ${sortKey === 'mtime' ? 'active' : ''}`} role="columnheader" aria-sort={ariaSort('mtime')} onClick={() => toggleSort('mtime')}>수정일 {sortMark('mtime')}</button>
         <button className={`rd-file-th rd-col-size ${sortKey === 'size' ? 'active' : ''}`} role="columnheader" aria-sort={ariaSort('size')} onClick={() => toggleSort('size')}>크기 {sortMark('size')}</button>
@@ -855,7 +893,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
         onDragEnter={(event) => { if (event.dataTransfer?.types?.includes('Files')) setDropSide(side); }}
         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropSide(null); }}
         onDrop={(event) => { setDropSide(null); dropUpload(event, side); }}>
-        {sorted.map((entry) => {
+        {displayed.map((entry) => {
           const selected = sel.selected.has(entry.name);
           const isDir = entry.type === 'directory';
           const mtime = formatMtime(entry.mtime);
@@ -870,11 +908,11 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
             <Button iconOnly variant="ghost" size="sm" className="rd-row-more" aria-label={`${entry.name} 메뉴`} aria-haspopup="menu" onClick={(event) => openRowMenu(event, side, entry)}><IconMore /></Button>
           </li>;
         })}
-        {files.length === 0 && <li className="rd-empty-state">빈 폴더입니다. 파일을 끌어다 놓으면 업로드됩니다.</li>}
+        {displayed.length === 0 && <li className="rd-empty-state">{files.length === 0 ? '빈 폴더입니다. 파일을 끌어다 놓으면 업로드됩니다.' : '필터와 일치하는 항목이 없습니다.'}</li>}
       </ul>
       <div className="rd-file-status" role="status">{selCount > 0
-        ? <><span className="rd-status-text">{selCount}개 선택{summary.files > 0 ? ` · ${formatSize(summary.bytes)}` : ''}</span><span className="rd-status-actions"><Button size="sm" disabled={sftpBusy || summary.files === 0} onClick={() => downloadSelection(side)}>다운로드</Button>{dual && <Button size="sm" disabled={sftpBusy} onClick={() => void moveSelection(side)}>다른 창으로</Button>}<Button variant="danger" size="sm" disabled={sftpBusy} onClick={() => deleteSelection(side)}>삭제</Button><Button size="sm" onClick={() => setSelOf(side)(clearSelection())}>해제</Button></span></>
-        : <><span className="rd-status-text">{listingSummary(files)}</span><span className={`rd-status-busy${sftpBusy ? ' is-busy' : ''}`}>{sftpBusy ? sftpStatus.startsWith('업로드') ? sftpStatus : '작업 중…' : ''}</span></>}</div>
+        ? <><span className="rd-status-text">{summary.count}개 선택{summary.files > 0 ? ` · ${formatSize(summary.bytes)}` : ''}</span><span className="rd-status-actions"><Button size="sm" disabled={sftpBusy || summary.files === 0} onClick={() => downloadSelection(side)}>다운로드</Button>{dual && <Button size="sm" disabled={sftpBusy} onClick={() => void moveSelection(side)}>다른 창으로</Button>}<Button variant="danger" size="sm" disabled={sftpBusy} onClick={() => deleteSelection(side)}>삭제</Button><Button size="sm" onClick={() => setSelOf(side)(clearSelection())}>해제</Button></span></>
+        : <><span className="rd-status-text">{listingSummary(files)}{displayed.length !== files.length ? ` · 표시 ${displayed.length} / 전체 ${files.length}` : ''}</span><span className={`rd-status-busy${sftpBusy ? ' is-busy' : ''}`}>{sftpBusy ? sftpStatus.startsWith('업로드') ? sftpStatus : '작업 중…' : ''}</span></>}</div>
     </>;
   };
   const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => { dragRef.current = { pointerId: event.pointerId, startY: event.clientY, startHeight: sftpHeight }; event.currentTarget.setPointerCapture(event.pointerId); };
