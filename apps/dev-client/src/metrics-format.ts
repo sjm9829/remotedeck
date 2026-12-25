@@ -55,18 +55,28 @@ export function formatUptime(seconds: number): string {
 /** Usage segments appended to the terminal status bar, in display order. */
 export function metricsSegments(metrics: HostMetrics): TerminalStatusSegment[] {
   const segments: TerminalStatusSegment[] = [];
-  if (metrics.cpuPercent !== null) segments.push({ label: 'CPU', short: 'CPU', value: `${metrics.cpuPercent}%` });
+  if (metrics.cpuPercent !== null) {
+    const cpu = metrics.cpuPercent;
+    segments.push({ label: 'CPU', short: 'CPU', value: `${cpu}%`, tone: cpu >= 90 ? 'danger' : cpu >= 75 ? 'warn' : undefined });
+  }
   if (metrics.memTotalBytes !== null && metrics.memUsedBytes !== null) {
     const percent = Math.round((metrics.memUsedBytes / metrics.memTotalBytes) * 100);
     const detail = `${formatBytes(metrics.memUsedBytes)} / ${formatBytes(metrics.memTotalBytes)}`;
-    segments.push({ label: '메모리', short: 'MEM', value: `${percent}% ${formatBytesShort(metrics.memUsedBytes)}`, detail });
+    segments.push({ label: '메모리', short: 'MEM', value: `${percent}% ${formatBytesShort(metrics.memUsedBytes)}`, detail, tone: percent >= 90 ? 'danger' : percent >= 80 ? 'warn' : undefined });
   }
   if (metrics.netRxBytesPerSec !== null && metrics.netTxBytesPerSec !== null) {
     const detail = `↓ ${formatRate(metrics.netRxBytesPerSec)} ↑ ${formatRate(metrics.netTxBytesPerSec)}`;
     segments.push({ label: '네트워크', short: 'NET', value: `↓${formatRateShort(metrics.netRxBytesPerSec)} ↑${formatRateShort(metrics.netTxBytesPerSec)}`, detail });
   }
   if (metrics.disks.length > 0) {
-    segments.push({ label: '디스크', short: 'DSK', value: metrics.disks.map((disk) => `${disk.mount} ${disk.percent}%`).join(' · ') });
+    // /boot partitions share the root disk and only add noise to the narrow bar:
+    // hide them while a real mount is visible, keeping the full list in the tooltip.
+    const isBoot = (mount: string) => mount === '/boot' || mount.startsWith('/boot/');
+    const shown = metrics.disks.some((disk) => !isBoot(disk.mount)) ? metrics.disks.filter((disk) => !isBoot(disk.mount)) : metrics.disks;
+    const value = shown.map((disk) => `${disk.mount} ${disk.percent}%`).join(' · ');
+    const detail = metrics.disks.map((disk) => `${disk.mount} ${disk.percent}%`).join(' · ');
+    const max = Math.max(...shown.map((disk) => disk.percent));
+    segments.push({ label: '디스크', short: 'DSK', value, detail, tone: max >= 90 ? 'danger' : max >= 80 ? 'warn' : undefined });
   }
   if (metrics.uptimeSeconds !== null) segments.push({ label: '가동', short: 'UP', value: formatUptime(metrics.uptimeSeconds) });
   return segments;

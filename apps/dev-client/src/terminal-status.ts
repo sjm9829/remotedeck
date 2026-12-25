@@ -31,6 +31,8 @@ export interface TerminalStatusSegment {
   value: string;
   /** Optional full-precision text shown in the tooltip instead of the label. */
   detail?: string;
+  /** Optional severity the bar colors the segment with (usage thresholds, connection state). */
+  tone?: 'ok' | 'warn' | 'danger';
 }
 
 /** Segments shown in the terminal status bar, in display order. */

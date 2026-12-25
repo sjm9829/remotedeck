@@ -153,6 +153,14 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 .rd-host-copy strong { font-weight: 600; }
 .rd-host-copy small { color: var(--rd-muted); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; margin-top: 1px; }
 .rd-host-new-tab { color: var(--rd-muted); }
+/* Desktop: "+" opens another tab of the same host — secondary enough to stay
+   toned down until the row matters (hover, selection, keyboard focus). */
+@media (hover: hover) {
+  .rd-host-list .rd-host-new-tab { opacity: .32; }
+  .rd-host-list li:hover .rd-host-new-tab,
+  .rd-host-list li[data-selected="true"] .rd-host-new-tab,
+  .rd-host-list .rd-host-new-tab:focus-visible { opacity: 1; }
+}
 .rd-host-edit { visibility: hidden; }
 .rd-host-list li:hover .rd-host-edit, .rd-host-edit:focus-visible, .rd-host-list li[data-selected="true"] .rd-host-edit { visibility: visible; }
 .rd-host-warn { margin-left: 6px; color: var(--rd-warn); font-size: 11px; font-weight: 400; cursor: help; }
@@ -215,6 +223,10 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 .rd-tab-led--error { background: var(--rd-danger); }
 @keyframes rd-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
 .rd-tabs-hint { margin: 0 0 0 var(--space-2); color: var(--rd-faint); white-space: nowrap; font-size: 11px; }
+/* Fast-connect palette opener pinned to the tab bar's right edge; flex 0 0 auto
+   keeps it clear of the host-overlay-bar's right padding. */
+.rd-tabs-quick { flex: 0 0 auto; margin-left: auto; }
+.rd-tabs-quick .rd-quick-kbd { margin-left: 4px; }
 /* Phone-only app-bar title (shown while no session tabs are open; see the
    phone container block (remote-deck max-width: 599px) below). Desktop never shows it. */
 .rd-tabs-title { display: none; }
@@ -299,6 +311,10 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-term-status-item { display: flex; gap: 5px; align-items: baseline; flex: 0 0 auto; }
 .rd-term-status-item dt { color: var(--muted); }
 .rd-term-status-item dd { margin: 0; color: var(--text); font-weight: 600; }
+/* Severity coloring: ok colors the label, warn/danger color label + value. */
+.rd-term-status-item[data-tone="ok"] dt { color: var(--rd-ok); }
+.rd-term-status-item[data-tone="warn"] dt, .rd-term-status-item[data-tone="warn"] dd { color: var(--rd-warn); }
+.rd-term-status-item[data-tone="danger"] dt, .rd-term-status-item[data-tone="danger"] dd { color: var(--rd-danger); }
 .rd-terminal-pane[data-collapsed="true"] .rd-term-status { display: none; }
 .rd-pane-title, .rd-terminal-title { height: 32px; flex: 0 0 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 9px; border-bottom: 1px solid var(--rd-border); background: var(--rd-title); color: var(--rd-muted); font-size: 12px; text-transform: none; letter-spacing: 0; }
 /* The expanded terminal needs no 32px title bar: the workspace toolbar (SSH 접기/펼치기)
@@ -318,6 +334,9 @@ html[data-host-overlay] .rd-session-tabs {
 /* Scrollback search row */
 .rd-term-search { display: flex; align-items: center; gap: 4px; margin: 4px 8px 0; }
 .rd-term-search .rd-search { flex: 1 1 auto; margin: 0; }
+.rd-search-opt { flex: 0 0 auto; min-width: 0; padding: 0 7px; }
+.rd-search-opt[aria-pressed="true"] { background: var(--rd-selected); color: var(--rd-accent-strong); }
+.rd-term-search-count { color: var(--rd-muted); white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums; }
 
 /* ---- SFTP pane (structure): toolbar, tools, path row, file list, status bar ---- */
 .rd-sftp-pane { flex: 0 0 auto; width: 100%; min-width: 0; min-height: 160px; max-height: 720px; display: flex; flex-direction: column; background: var(--rd-panel); }
