@@ -9,6 +9,7 @@
 import { MAX_SPLIT, MIN_SPLIT } from './dual-pane.js';
 import { MAX_SFTP_HEIGHT, MIN_SFTP_HEIGHT } from './split-layout.js';
 import { MIN_SFTP_WIDTH } from './dock-layout.js';
+import { sanitizePaneNode, type PaneNode } from './pane-tree.js';
 
 export interface PersistedPane {
   sshCollapsed?: boolean;
@@ -20,6 +21,7 @@ export interface PersistedPane {
   path?: string;
   bPath?: string;
   mobileView?: 'terminal' | 'files';
+  paneTree?: PaneNode;
 }
 
 const PREFIX = 'remotedeck:pane:v1:';
@@ -68,5 +70,7 @@ function sanitize(value: unknown): PersistedPane {
   if (typeof v.path === 'string') out.path = v.path;
   if (typeof v.bPath === 'string') out.bPath = v.bPath;
   if (v.mobileView === 'terminal' || v.mobileView === 'files') out.mobileView = v.mobileView;
+  const paneTree = sanitizePaneNode(v.paneTree);
+  if (paneTree) out.paneTree = paneTree;
   return out;
 }

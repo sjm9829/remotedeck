@@ -153,6 +153,14 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 .rd-host-copy strong { font-weight: 600; }
 .rd-host-copy small { color: var(--rd-muted); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; margin-top: 1px; }
 .rd-host-new-tab { color: var(--rd-muted); }
+/* Desktop: "+" opens another tab of the same host — secondary enough to stay
+   toned down until the row matters (hover, selection, keyboard focus). */
+@media (hover: hover) {
+  .rd-host-list .rd-host-new-tab { opacity: .32; }
+  .rd-host-list li:hover .rd-host-new-tab,
+  .rd-host-list li[data-selected="true"] .rd-host-new-tab,
+  .rd-host-list .rd-host-new-tab:focus-visible { opacity: 1; }
+}
 .rd-host-edit { visibility: hidden; }
 .rd-host-list li:hover .rd-host-edit, .rd-host-edit:focus-visible, .rd-host-list li[data-selected="true"] .rd-host-edit { visibility: visible; }
 .rd-host-warn { margin-left: 6px; color: var(--rd-warn); font-size: 11px; font-weight: 400; cursor: help; }
@@ -215,6 +223,10 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 .rd-tab-led--error { background: var(--rd-danger); }
 @keyframes rd-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
 .rd-tabs-hint { margin: 0 0 0 var(--space-2); color: var(--rd-faint); white-space: nowrap; font-size: 11px; }
+/* Fast-connect palette opener pinned to the tab bar's right edge; flex 0 0 auto
+   keeps it clear of the host-overlay-bar's right padding. */
+.rd-tabs-quick { flex: 0 0 auto; margin-left: auto; }
+.rd-tabs-quick .rd-quick-kbd { margin-left: 4px; }
 /* Phone-only app-bar title (shown while no session tabs are open; see the
    phone container block (remote-deck max-width: 599px) below). Desktop never shows it. */
 .rd-tabs-title { display: none; }
@@ -242,11 +254,11 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-mobile-keys { display: none; }
 .rd-workspace-toolbar { min-height: var(--app-bar-h); flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4); border-bottom: 1px solid var(--border-soft); background: var(--glass-surface); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); backdrop-filter: blur(var(--glass-blur)) saturate(140%); box-shadow: inset 0 1px 0 var(--glass-highlight); }
 .rd-workspace-toolbar button { min-height: 32px; padding: 0 14px; font-size: var(--font-13); }
-.rd-target { min-width: 0; margin-right: 8px; }
+.rd-target { min-width: 0; margin-right: auto; }
 .rd-target strong, .rd-target span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-target strong { color: var(--rd-fg-strong); }
 .rd-target span { color: var(--rd-muted); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; }
-.rd-state { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--rd-muted); white-space: nowrap; font-size: 11px; }
+.rd-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--rd-muted); white-space: nowrap; font-size: 11px; }
 .rd-state::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--rd-faint); vertical-align: 1px; }
 .rd-state--attached { color: var(--rd-ok); }
 .rd-state--attached::before, .rd-state--ready::before { background: var(--rd-ok); }
@@ -290,8 +302,11 @@ html[data-host-overlay] .rd-session-tabs {
 }
 /* The SSH terminal stays black in both app themes (see theme.ts). */
 .rd-terminal-pane { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--rd-term-bg); }
-.rd-terminal-wrap { flex: 1 1 auto; min-height: 0; overflow: hidden; background: var(--rd-term-bg); padding: 5px; }
-.rd-terminal-wrap > .xterm { height: 100%; }
+/* FitAddon subtracts padding from .xterm (not its parent), while border-box makes
+   the parent's computed height include its own padding. Keep padding on .xterm so
+   the bottom row is never clipped. */
+.rd-terminal-wrap { flex: 1 1 auto; min-height: 0; overflow: hidden; background: var(--rd-term-bg); padding: 0; }
+.rd-terminal-wrap > .xterm { height: 100%; padding: 5px; }
 .rd-terminal-pane[data-collapsed="true"] { flex: 0 0 32px; min-height: 32px; }
 .rd-terminal-pane[data-collapsed="true"] .rd-terminal-wrap { display: none; }
 /* Terminal status bar: MobaXterm-style server info at the BOTTOM of the SSH pane */
@@ -299,8 +314,15 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-term-status-item { display: flex; gap: 5px; align-items: baseline; flex: 0 0 auto; }
 .rd-term-status-item dt { color: var(--muted); }
 .rd-term-status-item dd { margin: 0; color: var(--text); font-weight: 600; }
+/* Severity coloring: ok colors the label, warn/danger color label + value. */
+.rd-term-status-item[data-tone="ok"] dt { color: var(--rd-ok); }
+.rd-term-status-item[data-tone="warn"] dt, .rd-term-status-item[data-tone="warn"] dd { color: var(--rd-warn); }
+.rd-term-status-item[data-tone="danger"] dt, .rd-term-status-item[data-tone="danger"] dd { color: var(--rd-danger); }
 .rd-terminal-pane[data-collapsed="true"] .rd-term-status { display: none; }
 .rd-pane-title, .rd-terminal-title { height: 32px; flex: 0 0 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 9px; border-bottom: 1px solid var(--rd-border); background: var(--rd-title); color: var(--rd-muted); font-size: 12px; text-transform: none; letter-spacing: 0; }
+/* The expanded terminal needs no 32px title bar: the workspace toolbar (SSH 접기/펼치기)
+   and the bottom status bar cover its job. It returns when the terminal is collapsed. */
+.rd-terminal-pane[data-slim="true"] > .rd-terminal-title { display: none; }
 .rd-pane-title-actions { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--rd-muted); text-transform: none; letter-spacing: 0; }
 .rd-pane-title-actions > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-pane-title .error { color: var(--rd-danger) !important; }
@@ -308,13 +330,29 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-font-controls { display: inline-flex; align-items: center; gap: 2px; }
 .rd-clip-controls { display: inline-flex; align-items: center; gap: 2px; }
 .rd-font-btn { min-height: 32px; min-width: 30px; padding: 0 6px; border-radius: 6px; background: var(--rd-panel-2); color: var(--rd-fg-2); font-size: 11px; text-transform: none; letter-spacing: 0; }
+.rd-font-btn[aria-pressed="true"] { background: var(--rd-selected); color: var(--rd-accent-strong); }
 .rd-font-size { min-width: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 .rd-textview { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .rd-textview-hint { margin: 0; color: var(--rd-muted); font-size: 12px; }
 .rd-textview-text { width: 100%; height: min(60vh, 520px); resize: none; padding: 10px; border: 1px solid var(--rd-border-strong); border-radius: 6px; background: var(--rd-term-bg); color: var(--rd-term-fg); font-family: "JetBrains Mono", "Cascadia Mono", "SF Mono", Menlo, Consolas, "D2Coding", "Noto Sans Mono CJK KR", ui-monospace, monospace; font-size: 13px; line-height: 1.35; white-space: pre; overflow: auto; -webkit-user-select: text; user-select: text; }
+/* Inline SFTP text editor (SftpEditorModal) */
+.rd-editor { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.rd-editor-meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; color: var(--rd-muted); }
+.rd-editor-path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-fg-2); font-size: 12px; }
+.rd-editor-dirty { flex: 0 0 auto; padding: 2px 7px; border-radius: 999px; background: var(--rd-warn-bg); color: var(--rd-warn-fg); font-weight: 600; font-size: 11px; }
+.rd-editor-summary { flex: 0 0 auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rd-editor-wrap { flex: 0 0 auto; padding: 2px 8px; border: 1px solid var(--rd-border-strong); border-radius: 999px; background: var(--rd-panel-2); color: var(--rd-fg-2); font-size: 11px; }
+.rd-editor-wrap[aria-pressed="true"] { background: var(--rd-selected); border-color: var(--rd-accent); color: var(--rd-accent-strong); }
+.rd-editor-textarea { width: 100%; height: min(62vh, 540px); resize: vertical; padding: 10px; border: 1px solid var(--rd-border-strong); border-radius: 6px; background: var(--rd-term-bg); color: var(--rd-term-fg); font-family: "JetBrains Mono", "Cascadia Mono", "SF Mono", Menlo, Consolas, "D2Coding", "Noto Sans Mono CJK KR", ui-monospace, monospace; font-size: 13px; line-height: 1.35; white-space: pre-wrap; overflow: auto; -webkit-user-select: text; user-select: text; }
+.rd-editor-textarea[wrap="off"] { white-space: pre; }
+.rd-editor-dirty-confirm { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--rd-warn-border); border-radius: 8px; background: var(--rd-warn-bg); color: var(--rd-fg-strong); font-size: 12px; }
+.rd-editor-dirty-confirm-actions { display: flex; gap: 7px; }
 /* Scrollback search row */
 .rd-term-search { display: flex; align-items: center; gap: 4px; margin: 4px 8px 0; }
 .rd-term-search .rd-search { flex: 1 1 auto; margin: 0; }
+.rd-search-opt { flex: 0 0 auto; min-width: 0; padding: 0 7px; }
+.rd-search-opt[aria-pressed="true"] { background: var(--rd-selected); color: var(--rd-accent-strong); }
+.rd-term-search-count { color: var(--rd-muted); white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums; }
 
 /* ---- SFTP pane (structure): toolbar, tools, path row, file list, status bar ---- */
 .rd-sftp-pane { flex: 0 0 auto; width: 100%; min-width: 0; min-height: 160px; max-height: 720px; display: flex; flex-direction: column; background: var(--rd-panel); }
@@ -346,6 +384,26 @@ html[data-host-overlay] .rd-session-tabs {
    Enter navigates to the typed path ("/etc", "etc", "/etc/" all work), Escape reverts. */
 .rd-path-row { min-height: 38px; display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-bottom: 1px solid var(--rd-border); background: var(--rd-panel); }
 .rd-path-input { flex: 1 1 auto; min-width: 0; width: 100%; min-height: 28px; height: 28px; padding: 0 8px; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+/* Breadcrumb path bar: horizontally scrollable segments (no scrollbar), `/` separators,
+   the current segment highlighted. Clicking the empty bar space or the pencil opens the path input. */
+.rd-breadcrumbs { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 2px 4px; }
+.rd-breadcrumbs::-webkit-scrollbar { display: none; }
+.rd-crumb-seg { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.rd-crumb-sep { color: var(--rd-muted); font-size: 11px; user-select: none; }
+.rd-crumb { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; border-radius: 5px; background: transparent; padding: 2px 5px; color: var(--rd-fg-2); font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; cursor: pointer; }
+@media (hover: hover) {
+  .rd-crumb:hover {
+    background: var(--rd-panel-3);
+    color: var(--rd-fg);
+  }
+}
+.rd-crumb.is-current { color: var(--rd-accent-strong); font-weight: 600; }
+/* Quick name filter under the tool row; the toggle/pressed tools mark their on state. */
+.rd-file-filter-row { display: flex; padding: 4px 6px; border-bottom: 1px solid var(--rd-border); background: var(--rd-panel); }
+.rd-file-filter { flex: 1 1 auto; min-width: 0; min-height: 26px; height: 26px; padding: 0 8px; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.rd-sftp-pane .rd-file-filter-row { padding: 3px 6px; background: var(--rd-panel-2); }
+.rd-sftp-pane .rd-file-filter { min-height: 26px; height: 26px; border-radius: var(--rd-radius); }
+.rd-root .rd-tool[aria-pressed="true"] { background: var(--rd-selected); color: var(--rd-accent-strong); }
 .rd-file-head { display: grid; grid-template-columns: 30px minmax(0, 1fr) 104px 76px 36px; align-items: center; gap: 0; min-height: 28px; padding: 0 6px; border-bottom: 1px solid var(--rd-border); background: var(--rd-panel); }
 .rd-file-th { min-height: 24px; padding: 0 5px; border: 0; background: transparent; color: var(--rd-muted); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; text-align: left; cursor: pointer; }
 @media (hover: hover) {
@@ -404,6 +462,7 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-modal-box { width: min(520px, 100%); max-height: calc(100dvh - 48px); overflow: auto; padding: 18px; border: 1px solid var(--glass-edge); border-radius: 16px; background: var(--glass-surface-strong); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); backdrop-filter: blur(var(--glass-blur)) saturate(140%); box-shadow: var(--glass-shadow), 0 24px 80px var(--rd-shadow); }
 /* Kept before .rd-modal-box.small to preserve the original cascade order between equal-specificity rules. */
 .rd-modal-box:has(.rd-textview) { width: min(920px, 100%); }
+.rd-modal-box:has(.rd-editor) { width: min(920px, 100%); }
 .rd-modal-box.small { width: min(390px, 100%); }
 .rd-modal-title { margin-bottom: 16px; font-size: 17px; font-weight: 600; color: var(--rd-fg-strong); }
 .rd-modal-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 16px; }
@@ -497,6 +556,23 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-quick-empty { display: grid; justify-items: center; gap: 10px; padding: 26px 12px; color: var(--rd-muted); font-size: 12px; text-align: center; }
 .rd-quick-hint { flex: 0 0 auto; padding: 8px 12px; border-top: 1px solid var(--rd-border); color: var(--rd-faint); font-size: 11px; }
 .rd-quick-kbd { padding: 1px 6px; border: 1px solid var(--rd-border-strong); border-radius: 5px; background: var(--rd-panel-2); color: var(--rd-fg-2); font-family: inherit; font-size: 10px; line-height: 1.6; }
+/* Command snippet palette: reuses the quick-connect shell (.rd-quick-*) with two-line rows. */
+.rd-snippet-box { width: min(660px, 100%); }
+.rd-root .rd-snippet-new { flex: 0 0 auto; }
+.rd-snippet-row { flex-direction: column; align-items: stretch; gap: 3px; }
+.rd-snippet-top { display: flex; align-items: center; gap: 6px; }
+.rd-snippet-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-fg-strong); font-weight: 600; }
+.rd-snippet-mode { flex: 0 0 auto; padding: 1px 7px; border: 1px solid var(--rd-border-strong); border-radius: 999px; color: var(--rd-muted); font-size: 10px; line-height: 1.5; }
+.rd-snippet-mode--autorun { border-color: transparent; background: var(--rd-selected); color: var(--rd-fg-2); }
+.rd-snippet-actions { display: flex; flex: 0 0 auto; gap: 2px; margin-left: auto; }
+.rd-snippet-cmd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-muted); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.rd-snippet-form { display: grid; gap: 9px; padding: 10px 12px; border-bottom: 1px solid var(--rd-border); }
+.rd-snippet-form label { display: grid; gap: 4px; color: var(--rd-fg-2); font-size: 12px; }
+.rd-snippet-form .rd-snippet-autorun { display: flex; align-items: center; gap: 6px; }
+.rd-snippet-form input:not([type="checkbox"]), .rd-snippet-form textarea { border: 1px solid var(--rd-border-strong); border-radius: 8px; padding: 6px 9px; background: var(--rd-panel-2); color: var(--rd-fg); font-family: inherit; font-size: 13px; }
+.rd-snippet-form textarea { resize: vertical; min-height: 58px; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.rd-snippet-error { margin: 0; color: var(--rd-danger); font-size: 12px; }
+.rd-snippet-form-actions { display: flex; justify-content: flex-end; gap: 7px; }
 
 /* ---- Terminal connection overlay: translucent scrim + centered card over the
    terminal. The scrim lets clicks through (terminal selection stays possible),
@@ -512,6 +588,36 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-term-overlay-detail { color: var(--rd-muted); font-size: 11px; overflow-wrap: anywhere; }
 .rd-term-overlay-spinner { width: 18px; height: 18px; border: 2px solid var(--rd-border-strong); border-top-color: var(--rd-accent-strong); border-radius: 50%; animation: rd-spin .8s linear infinite; }
 @keyframes rd-spin { to { transform: rotate(1turn); } }
+
+/* ---- Terminal split: N-pane BSP layout with stable portal slots ---- */
+.rd-term-split { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; }
+.rd-term-split[data-split="horizontal"] { flex-direction: row; }
+.rd-term-split[data-split="vertical"] { flex-direction: column; }
+.rd-term-split-branch { min-width: 0; min-height: 0; display: flex; }
+.rd-pane-slot { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; }
+.rd-pane-drop-preview { position: absolute; z-index: 5; pointer-events: none; border: 2px solid var(--rd-accent); border-radius: 6px; background: color-mix(in srgb, var(--rd-accent) 20%, transparent); }
+.rd-pane-drop-preview[data-edge="left"] { inset: 4px 50% 4px 4px; }
+.rd-pane-drop-preview[data-edge="right"] { inset: 4px 4px 4px 50%; }
+.rd-pane-drop-preview[data-edge="top"] { inset: 4px 4px 50% 4px; }
+.rd-pane-drop-preview[data-edge="bottom"] { inset: 50% 4px 4px 4px; }
+.rd-pane-host { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; width: 100%; height: 100%; }
+.rd-pane-parking { display: none; }
+.rd-term-split-divider { flex: 0 0 6px; width: 6px; cursor: col-resize; background: var(--rd-divider); border-inline: 1px solid var(--rd-border); touch-action: none; }
+.rd-term-split-divider:focus-visible { background: var(--rd-accent); }
+@media (hover: hover) {
+  .rd-term-split-divider:hover { background: var(--rd-accent); }
+}
+.rd-term-split[data-split="vertical"] > .rd-term-split-divider { width: 100%; height: 6px; cursor: row-resize; border-inline: 0; border-block: 1px solid var(--rd-border); }
+/* Primary & secondary panes inside multi-pane tiling */
+.rd-term-pane-box, .rd-term-subpane { flex: 1 1 auto; width: 100%; height: 100%; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--rd-term-bg); }
+.rd-term-pane-box[data-focused="true"], .rd-term-subpane[data-focused="true"] { box-shadow: inset 0 0 0 1px var(--rd-accent); }
+.rd-term-subhead { flex: 0 0 24px; height: 24px; display: flex; align-items: center; gap: 5px; padding: 0 8px; border-bottom: 1px solid var(--rd-border); background: var(--rd-panel); color: var(--rd-muted); font-size: 11px; }
+.rd-term-subhead-title { flex: 0 0 auto; color: var(--rd-fg-2); font-weight: 600; }
+.rd-term-subhead-status { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-term-subhead-status[data-tone="error"] { color: var(--rd-danger); }
+.rd-term-subhead .rd-font-btn { flex: 0 0 auto; min-height: 20px; min-width: 0; padding: 0 6px; font-size: 10px; }
+.rd-pane-host-select { flex: 0 1 160px; min-width: 0; min-height: 20px; height: 20px; padding: 0 6px; border: 1px solid var(--rd-border); border-radius: 5px; background: var(--rd-panel-2); color: var(--rd-fg-strong); font-size: 11px; font-weight: 600; box-shadow: none; }
+.rd-pane-unread-dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--rd-ok); box-shadow: 0 0 4px color-mix(in srgb, var(--rd-ok) 60%, transparent); }
 
 /* ---- SVG symbol alignment (icons swapped in for text glyphs) ---- */
 .rd-search > span, .rd-session-tab .close, .rd-host-new-tab, .rd-host-edit, .rd-host-warn, .rd-folder-chevron { display: inline-grid; place-items: center; }
@@ -549,7 +655,7 @@ html[data-host-overlay] .rd-session-tabs {
   /* Phones: one compact toolbar row (name · status · font · reconnect) and no terminal title bar,
      so the terminal keeps its height when the on-screen keyboard is open. */
   .rd-workspace-toolbar { min-height: 0; flex-wrap: nowrap; padding: 3px 7px; gap: 5px; }
-  .rd-workspace-toolbar .rd-target { flex: 0 1 auto; margin-right: 0; max-width: 40%; }
+  .rd-workspace-toolbar .rd-target { flex: 0 1 auto; max-width: 40%; }
   .rd-workspace-toolbar .rd-target span { display: none; }
   .rd-workspace-toolbar .rd-state { order: 0; width: auto; flex: 1 1 0; text-align: right; }
   .rd-font-size { display: none; }
@@ -573,7 +679,6 @@ html[data-host-overlay] .rd-session-tabs {
   .rd-terminal-pane[data-collapsed="true"] .rd-terminal-wrap { display: block; }
   .rd-sftp-pane[data-collapsed="true"] .rd-sftp-body { display: flex; }
   .rd-pane-collapse { display: none; }
-  .rd-session-id { display: none; }
   .rd-font-btn { min-height: 28px; min-width: 36px; }
   .rd-split[data-mobile-view="terminal"] .rd-sftp-pane, .rd-split[data-mobile-view="terminal"] .rd-sftp-pane *,
   .rd-split[data-mobile-view="files"] .rd-terminal-pane, .rd-split[data-mobile-view="files"] .rd-terminal-pane * { visibility: hidden; pointer-events: none; }
@@ -581,6 +686,8 @@ html[data-host-overlay] .rd-session-tabs {
   .rd-trust { align-items: stretch; flex-direction: column; gap: 5px; }
   .rd-desk-only { display: none; }
   .rd-file-tools { padding: 3px 4px; }
+  .rd-file-filter { min-height: 34px; height: 34px; font-size: 16px; }
+  .rd-breadcrumbs { padding: 2px 2px; gap: 1px; }
   .rd-modal { padding: 8px; align-items: end; }
   .rd-modal-box { width: 100%; max-height: calc(100dvh - 16px); border-radius: 16px 16px 8px 8px; padding-bottom: max(18px, var(--safe-bottom)); }
   .rd-form-grid, .rd-credential-fields { grid-template-columns: minmax(0, 1fr); }
@@ -647,7 +754,16 @@ html[data-host-overlay] .rd-session-tabs {
 }
 
 @media (pointer: fine) {
-  .rd-sftp-col > .rd-path-row, .rd-sftp-col > .rd-file-tools, .rd-sftp-col > .rd-file-head, .rd-sftp-col > .rd-filelist, .rd-sftp-col > .rd-file-status { min-width: 440px; }
+  /* Narrow (resized or dual) columns hide detail columns instead of forcing a
+     horizontal scrollbar; the row's title tooltip still shows 수정일/크기. */
+  @container sftpcol (max-width: 419px) {
+    .rd-col-mtime { display: none; }
+    .rd-file-head, .rd-file-row { grid-template-columns: 28px minmax(0, 1fr) 68px 30px; }
+  }
+  @container sftpcol (max-width: 319px) {
+    .rd-col-size { display: none; }
+    .rd-file-head, .rd-file-row { grid-template-columns: 26px minmax(0, 1fr) 28px; }
+  }
   .rd-sftp-pane .rd-file-row { min-height: 26px; }
   .rd-sftp-pane .rd-row-more { width: 24px; height: 24px; min-width: 24px; min-height: 24px; }
 }
@@ -679,6 +795,8 @@ html[data-host-overlay] .rd-session-tabs {
 /* Command / address bar */
 .rd-sftp-pane .rd-file-tools { background: var(--rd-panel-2); gap: 3px; }
 .rd-sftp-pane .rd-path-input { min-height: 26px; height: 26px; border-radius: var(--rd-radius); }
+.rd-sftp-pane .rd-crumb { min-height: 24px; background: transparent; color: var(--rd-fg-2); }
+.rd-sftp-pane .rd-crumb.is-current { color: var(--rd-accent-strong); }
 
 /* Details view: column headers with separators, flat rows */
 .rd-sftp-pane .rd-file-head { min-height: 26px; background: var(--rd-panel); }

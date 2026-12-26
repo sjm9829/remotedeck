@@ -1,6 +1,6 @@
 import { terminalTheme } from './theme.js';
-import { GlassLens } from './vendor/jmlab-ui/liquid-glass/glass-lens.js';
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent as ReactDragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent as ReactDragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
@@ -18,24 +18,28 @@ import { trustPendingSession, type PendingSshTrust } from './ssh-trust-flow.js';
 import { MAX_AUTO_ATTEMPTS, backoffMs, classifyClose, isSessionGoneError, isTerminalSessionState } from './reconnect-policy.js';
 import { createHeartbeat } from './heartbeat.js';
 import { type WorkspaceTab } from './workspace-tabs.js';
-import { FONT_MAX, FONT_MIN, TERMINAL_FONT_FAMILY, TERMINAL_SCROLLBACK, loadDock, saveDock, type SftpDock } from './terminal-prefs.js';
+import { TERMINAL_FONT_FAMILY, TERMINAL_SCROLLBACK, loadDock, saveDock, type SftpDock } from './terminal-prefs.js';
 import { attachTouchScroll, measureTerminalLineHeight } from './terminal-touch-scroll.js';
 import { terminalStatusSegments } from './terminal-status.js';
 import { metricsSegments } from './metrics-format.js';
 import { DEFAULT_SFTP_HEIGHT, MAX_SFTP_HEIGHT, MIN_SFTP_HEIGHT, clampSftpHeight, resizeSftpWithKey } from './split-layout.js';
 import { describeError } from './error-text.js';
-import { MOBILE_KEY_ROWS, REPEAT_DELAY_MS, REPEAT_INTERVAL_MS, EMPTY_MODIFIER_BAR, afterModifierUse, buttonPress, resolveKeyboardKey, tapModifier, type ModifierBar, type MobileKey } from './mobile-keys.js';
+import { REPEAT_DELAY_MS, REPEAT_INTERVAL_MS, EMPTY_MODIFIER_BAR, afterModifierUse, buttonPress, resolveKeyboardKey, tapModifier, type ModifierBar, type MobileKey } from './mobile-keys.js';
 import { createKeyRepeat, type KeyRepeatController } from './key-repeat.js';
-import { joinSftpPath, normalizeSftpPath, parentSftpPath } from './sftp-path.js';
-import { formatMtime, formatSize, listingSummary, sortEntries, summarizeSelection, type SortKey, type SortDir } from './sftp-list.js';
+import { cdCommandForSftpPath, expandTildePath, homePathCandidates, joinSftpPath, normalizeSftpPath, parentSftpPath } from './sftp-path.js';
+import { filterEntries, sortEntries, type SortKey, type SortDir } from './sftp-list.js';
 import { DEFAULT_SFTP_WIDTH, MIN_SFTP_WIDTH, canDockRight, clampSftpWidth, effectiveDock, initialDock, resizeSftpWidthWithKey } from './dock-layout.js';
-import { IconChevronDown, IconClose, IconColumns, IconDockBottom, IconDockRight, IconFile, IconFolder, IconFolderPlus, IconMore, IconRefresh, IconSearch, IconUp, IconUpload } from './icons.js';
+import { IconClose } from './icons.js';
 import { RECONNECT_LABELS, terminalOverlay, type SshUiState } from './terminal-overlay.js';
 import { DEFAULT_SPLIT, clampSplit, otherSide, planBulkMove, planMove, resizeSplitWithKey, type PaneSide } from './dual-pane.js';
+import { MAX_TERMINAL_PANES, PRIMARY_PANE_ID, applyLayoutPreset, closePane, collectLeaves, createSinglePaneTree, findAdjacentPane, maxPaneSeq, setPaneHost, setSplitRatio, splitPane, splitPaneAtEdge, type DropEdge, type FocusDirection, type LayoutPreset, type PaneNode, type SplitDirection } from './pane-tree.js';
+import { TerminalSplitTree } from './TerminalSplitTree.js';
+import { SecondaryTerminalPane } from './SecondaryTerminalPane.js';
 import { createSftpUnmountCleanup } from './sftp-cleanup.js';
 import { runWithSftpRecovery } from './sftp-session-recovery.js';
 import { shouldStreamDownload, summarizeBulkDelete } from './sftp-download.js';
-import { contextMenuItems, type ContextActionId } from './sftp-context-menu.js';
+import { type ContextActionId } from './sftp-context-menu.js';
+import { MAX_INLINE_EDIT_BYTES, canOpenInEditor, isLikelyBinary } from './sftp-editor.js';
 import { createBatchUploadFlow } from './sftp-batch-upload.js';
 import { clearSelection, emptySelection, moveCursor, pruneSelection, selectAll, selectEntry, selectedInOrder, type Selection } from './sftp-selection.js';
 import { createSshUnmountCleanup } from './ssh-cleanup.js';
@@ -47,17 +51,18 @@ import { Button } from './vendor/jmlab-ui/react/Button.js';
 import { loadPaneState, savePaneState, type PersistedPane } from './pane-persistence.js';
 import { attachHangulComposer, isIosDevice } from './ios-hangul-input.js';
 import { PASTE_IMAGE_DIR, PASTE_IMAGE_MAX_BYTES, bufferText, copyText, imageFilesFrom, isPasteShortcut, parseOsc52, pasteCarriesImage, pasteImageName, readClipboard } from './terminal-clipboard.js';
-import { Dialog } from './Dialog.js';
-
-// Row-2 ids rendered with the larger arrow glyph size (see .rd-mkey--arrow).
-const MOBILE_ARROW_IDS = new Set(['up', 'down', 'left', 'right']);
+import { WorkspaceToolbar } from './WorkspaceToolbar.js';
+import { MobileTerminalControls } from './MobileTerminalControls.js';
+import { SftpBrowserColumn } from './SftpBrowserColumn.js';
+import { WorkspaceModals, type WorkspaceBulkDeleteState, type WorkspaceConfirmState, type WorkspaceContextMenuState, type WorkspaceEditorState, type WorkspacePromptState } from './WorkspaceModals.js';
 
 type FileEntry = { name: string; type: string; size?: number };
 type SftpTrust = { id: string; fingerprint: string };
-type ConfirmState = { kind: 'file' | 'dir'; name: string; side: PaneSide } | null;
-type PromptState = { mode: 'mkdir'; side: PaneSide } | { mode: 'rename'; from: string; side: PaneSide } | null;
-type ContextMenuState = { side: PaneSide; name: string; x: number; y: number } | null;
-type BulkDeleteState = { side: PaneSide; items: { name: string; kind: 'file' | 'dir' }[] } | null;
+type ConfirmState = WorkspaceConfirmState;
+type PromptState = WorkspacePromptState;
+type ContextMenuState = WorkspaceContextMenuState;
+type BulkDeleteState = WorkspaceBulkDeleteState;
+type EditorState = WorkspaceEditorState;
 
 /** Label of the manual (re)connect button for a terminal state, or null when none applies. */
 export function reconnectLabel(state: SshUiState): string | null {
@@ -68,7 +73,7 @@ export function reconnectLabel(state: SshUiState): string | null {
   return null;
 }
 
-export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId, fontSize = 14, onFontStep, containerWidth = 0, isMobile = false }: { tab: WorkspaceTab; host: Host; client: RemoteDeckClient; active: boolean; fontSize?: number; onFontStep?: (delta: number) => void; containerWidth?: number; isMobile?: boolean; onStatus?: (tabId: string, status: 'idle' | 'connecting' | 'connected' | 'error') => void; onSessionId?: (tabId: string, sessionId: string | null) => void }) {
+export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSessionId, fontSize = 14, onFontStep, containerWidth = 0, isMobile = false }: { tab: WorkspaceTab; host: Host; hosts?: readonly Host[]; client: RemoteDeckClient; active: boolean; fontSize?: number; onFontStep?: (delta: number) => void; containerWidth?: number; isMobile?: boolean; onStatus?: (tabId: string, status: 'idle' | 'connecting' | 'connected' | 'error') => void; onSessionId?: (tabId: string, sessionId: string | null) => void }) {
   // Pane layout survives a re-mount (Workbench page switch, reload): read once per tab.
   const savedPaneRef = useRef<PersistedPane | null>(null);
   if (savedPaneRef.current === null) savedPaneRef.current = loadPaneState(tab.id);
@@ -77,9 +82,14 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const [sshStatus, setSshStatus] = useState('연결 전');
   // Scrollback search (SearchAddon): toolbar button or Ctrl/Cmd+F opens the row.
   const [searchOpen, setSearchOpen] = useState(false);
+  // Command snippet palette (Ctrl/Cmd+Shift+P): types saved commands into the terminal.
+  const [snippetOpen, setSnippetOpen] = useState(false);
   // 2026-12-05: the '맨 아래' chip — true while the view sits up the scrollback.
   const [termScrolledUp, setTermScrolledUp] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchCaseSensitive, setSearchCaseSensitive] = useState(false);
+  const [searchRegex, setSearchRegex] = useState(false);
+  const [searchResult, setSearchResult] = useState<{ index: number; count: number } | null>(null);
   const searchAddonRef = useRef<SearchAddon | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const openSearchRef = useRef<() => void>(() => undefined);
@@ -88,8 +98,17 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const findInTerminal = (dir: 'next' | 'previous'): void => {
     const addon = searchAddonRef.current; const term = searchQuery.trim();
     if (!addon || term === '') return;
-    if (dir === 'next') addon.findNext(term); else addon.findPrevious(term);
+    const options = { caseSensitive: searchCaseSensitive, regex: searchRegex };
+    if (dir === 'next') addon.findNext(term, options); else addon.findPrevious(term, options);
   };
+  // Live match count while typing or toggling the search options; a bad regex
+  // input throws inside the addon, which just keeps the last count.
+  useEffect(() => {
+    if (!searchOpen) return;
+    const term = searchQuery.trim();
+    if (term === '') { setSearchResult(null); try { searchAddonRef.current?.clearDecorations(); } catch { /* addon without decorations */ } return; }
+    try { searchAddonRef.current?.findNext(term, { caseSensitive: searchCaseSensitive, regex: searchRegex, incremental: true }); } catch { /* invalid regex pattern */ }
+  }, [searchOpen, searchQuery, searchCaseSensitive, searchRegex]);
   const closeSearch = (): void => {
     setSearchOpen(false);
     try { searchAddonRef.current?.clearDecorations(); } catch { /* addon without decorations */ }
@@ -193,6 +212,9 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const [pathDrafts, setPathDrafts] = useState<{ a: string | null; b: string | null }>({ a: null, b: null });
   const toggleSort = (key: SortKey) => { if (key === sortKey) setSortDir((current) => current === 'asc' ? 'desc' : 'asc'); else { setSortKey(key); setSortDir('asc'); } };
   const sortedFiles = useMemo(() => sortEntries(sftpFiles, sortKey, sortDir), [sftpFiles, sortKey, sortDir]);
+  // Hidden-file toggle (shared by both panes) and a quick name filter per pane; navigating resets that side's filter.
+  const [showHidden, setShowHidden] = useState(true);
+  const [fileFilters, setFileFilters] = useState<{ a: string; b: string }>({ a: '', b: '' });
   const [sftpBusy, setSftpBusy] = useState(false);
   // Byte-level progress of the current upload (XHR onprogress), shown in the pane title.
   const [uploadProgress, setUploadProgress] = useState<{ name: string; percent: number } | null>(null);
@@ -213,8 +235,157 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const bFilesRef = useRef<FileEntry[]>([]);
   const duoRef = useRef<HTMLDivElement | null>(null);
   const dragSplitRef = useRef<{ pointerId: number; startX: number; rectWidth: number; startSplit: number } | null>(null);
+  // N-pane terminal BSP tree: restored from sessionStorage when present; stable portal
+  // hosts keep every xterm instance mounted across splits, closes, presets, and zoom.
+  const sshHosts = useMemo(() => {
+    const list = (hosts ?? [host]).filter((item) => item.protocol === 'ssh' && !item.tags.some((t) => t.toLocaleLowerCase() === 'archived'));
+    return list.some((item) => item.id === host.id) ? list : [host, ...list];
+  }, [hosts, host]);
+  const [paneTree, setPaneTree] = useState<PaneNode>(() => savedPane.paneTree ?? createSinglePaneTree(host.id));
+  const [focusedPaneId, setFocusedPaneId] = useState<string>(PRIMARY_PANE_ID);
+  const focusedPaneIdRef = useRef<string>(PRIMARY_PANE_ID);
+  focusedPaneIdRef.current = focusedPaneId;
+  const [unreadPanes, setUnreadPanes] = useState<ReadonlySet<string>>(() => new Set());
+  const [zoomedPaneId, setZoomedPaneId] = useState<string | null>(null);
+  const [focusSignal, setFocusSignal] = useState(0);
+  const [resizeSignal, setResizeSignal] = useState(0);
+  const paneSeqRef = useRef(maxPaneSeq(savedPane.paneTree ?? createSinglePaneTree(host.id)));
+  const hostDivsRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const parkingRef = useRef<HTMLDivElement | null>(null);
+  const paneSendersRef = useRef<Map<string, (data: string) => boolean>>(new Map());
+  const leaves = useMemo(() => collectLeaves(paneTree), [paneTree]);
+  const paneCount = leaves.length;
+  const countPanesFromRef = useRef(paneCount);
+  countPanesFromRef.current = paneCount;
+  const canSplitMore = paneCount < MAX_TERMINAL_PANES;
+  const focusPane = useCallback((paneId: string) => {
+    setFocusedPaneId(paneId);
+    setUnreadPanes((current) => {
+      if (!current.has(paneId)) return current;
+      const next = new Set(current);
+      next.delete(paneId);
+      return next;
+    });
+  }, []);
+  const markPaneUnread = useCallback((paneId: string) => {
+    if (focusedPaneIdRef.current === paneId) return;
+    setUnreadPanes((current) => {
+      if (current.has(paneId)) return current;
+      const next = new Set(current);
+      next.add(paneId);
+      return next;
+    });
+  }, []);
+  const getHostDiv = useCallback((paneId: string): HTMLDivElement | null => {
+    if (typeof document === 'undefined') return null;
+    let el = hostDivsRef.current.get(paneId);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'rd-pane-host';
+      hostDivsRef.current.set(paneId, el);
+    }
+    return el;
+  }, []);
+  const attachSlot = useCallback((paneId: string, slotEl: HTMLDivElement | null) => {
+    const hostDiv = getHostDiv(paneId);
+    if (!hostDiv) return;
+    if (slotEl) {
+      if (hostDiv.parentElement !== slotEl) slotEl.appendChild(hostDiv);
+    } else if (parkingRef.current && hostDiv.parentElement !== parkingRef.current) {
+      parkingRef.current.appendChild(hostDiv);
+    }
+  }, [getHostDiv]);
+  const splitTargetPane = useCallback((targetPaneId: string, dir: SplitDirection) => {
+    paneSeqRef.current += 1;
+    const seq = paneSeqRef.current;
+    const newPaneId = `pane-${seq}`;
+    const splitId = `split-${seq}`;
+    setPaneTree((current) => {
+      const targetHostId = collectLeaves(current).find((l) => l.paneId === targetPaneId)?.hostId ?? host.id;
+      const next = splitPane(current, targetPaneId, dir, newPaneId, targetHostId, splitId);
+      if (next !== current) {
+        focusPane(newPaneId);
+        setZoomedPaneId(null);
+      }
+      return next;
+    });
+  }, [focusPane, host.id]);
+  const closeSecondaryPane = useCallback((targetPaneId: string) => {
+    if (targetPaneId === PRIMARY_PANE_ID) return;
+    setPaneTree((current) => {
+      const next = closePane(current, targetPaneId);
+      if (next === current) return current;
+      const hostDiv = hostDivsRef.current.get(targetPaneId);
+      if (hostDiv) {
+        hostDiv.remove();
+        hostDivsRef.current.delete(targetPaneId);
+      }
+      paneSendersRef.current.delete(targetPaneId);
+      setUnreadPanes((u) => { if (!u.has(targetPaneId)) return u; const n = new Set(u); n.delete(targetPaneId); return n; });
+      setZoomedPaneId((z) => (z === targetPaneId ? null : z));
+      setFocusedPaneId((f) => (f === targetPaneId ? PRIMARY_PANE_ID : f));
+      return next;
+    });
+  }, []);
+  const changeSecondaryHost = useCallback((paneId: string, nextHostId: string) => {
+    setPaneTree((current) => setPaneHost(current, paneId, nextHostId));
+  }, []);
+  const applyPreset = useCallback((preset: LayoutPreset) => {
+    setPaneTree((current) => {
+      const next = applyLayoutPreset(current, preset, host.id, () => {
+        paneSeqRef.current += 1;
+        const seq = paneSeqRef.current;
+        return { paneId: `pane-${seq}`, splitId: `split-${seq}` };
+      });
+      const surviving = new Set(collectLeaves(next).map((l) => l.paneId));
+      for (const [id, div] of [...hostDivsRef.current.entries()]) {
+        if (!surviving.has(id)) {
+          div.remove();
+          hostDivsRef.current.delete(id);
+          paneSendersRef.current.delete(id);
+        }
+      }
+      setZoomedPaneId(null);
+      setFocusedPaneId((f) => (surviving.has(f) ? f : PRIMARY_PANE_ID));
+      return next;
+    });
+  }, [host.id]);
+  const toggleZoomPane = useCallback((paneId: string) => {
+    setZoomedPaneId((current) => (current === paneId ? null : paneId));
+  }, []);
+  const resizeTreeSplit = useCallback((splitId: string, ratio: number) => {
+    setPaneTree((current) => setSplitRatio(current, splitId, ratio));
+  }, []);
+  const dropHostOnPane = useCallback((targetPaneId: string, hostId: string, edge: DropEdge) => {
+    const targetHost = sshHosts.find((item) => item.id === hostId);
+    if (!targetHost) {
+      notifyRef.current('SSH 호스트만 터미널 패인으로 분할할 수 있습니다');
+      return;
+    }
+    if (countPanesFromRef.current >= MAX_TERMINAL_PANES) {
+      notifyRef.current(`최대 ${MAX_TERMINAL_PANES}개 패인까지만 분할할 수 있습니다`);
+      return;
+    }
+    paneSeqRef.current += 1;
+    const seq = paneSeqRef.current;
+    const newPaneId = `pane-${seq}`;
+    const splitId = `split-${seq}`;
+    setPaneTree((current) => {
+      const next = splitPaneAtEdge(current, targetPaneId, edge, newPaneId, targetHost.id, splitId);
+      if (next !== current) {
+        focusPane(newPaneId);
+        setZoomedPaneId(null);
+      }
+      return next;
+    });
+    notifyRef.current(`분할 추가 · ${targetHost.name}`);
+  }, [focusPane, sshHosts]);
   const uploadTarget = useRef<{ side: PaneSide; dir: string }>({ side: 'a', dir: '' });
   const sortedB = useMemo(() => sortEntries(bFiles, sortKey, sortDir), [bFiles, sortKey, sortDir]);
+  // What the list actually shows after the hidden toggle and the name filter: selection,
+  // select-all, and the row list all work on this, so invisible rows are never acted on.
+  const displayedA = useMemo(() => filterEntries(sortedFiles, { query: fileFilters.a, showHidden }), [sortedFiles, fileFilters.a, showHidden]);
+  const displayedB = useMemo(() => filterEntries(sortedB, { query: fileFilters.b, showHidden }), [sortedB, fileFilters.b, showHidden]);
   const pathRefOf = (side: PaneSide) => side === 'a' ? sftpPathRef : bPathRef;
   const filesRefOf = (side: PaneSide) => side === 'a' ? sftpFilesRef : bFilesRef;
   useEffect(() => { bPathRef.current = bPath; }, [bPath]);
@@ -226,9 +397,10 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
   const [bulkDelete, setBulkDelete] = useState<BulkDeleteState>(null);
   const [batchConflicts, setBatchConflicts] = useState<string[] | null>(null);
+  const [editor, setEditor] = useState<EditorState>(null);
   const selOf = (side: PaneSide): Selection => side === 'a' ? selA : selB;
   const setSelOf = (side: PaneSide) => (side === 'a' ? setSelA : setSelB);
-  const namesOf = (side: PaneSide) => (side === 'a' ? sortedFiles : sortedB).map((entry) => entry.name);
+  const namesOf = (side: PaneSide) => (side === 'a' ? displayedA : displayedB).map((entry) => entry.name);
   const entryOf = (side: PaneSide, name: string) => (side === 'a' ? sortedFiles : sortedB).find((entry) => entry.name === name);
   // Keep selections valid across refreshes/navigation: drop entries that vanished.
   useEffect(() => { setSelA((current) => pruneSelection(current, sftpFiles.map((entry) => entry.name))); }, [sftpFiles]);
@@ -236,6 +408,8 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const sftpIdRef = useRef('');
   const closedSftpSessionIdsRef = useRef(new Set<string>());
   const sftpPathRef = useRef('');
+  // First successful home candidate for this host (resolveAndLoadHome); goHome and ~ reuse it.
+  const homePathRef = useRef('');
   const sftpFilesRef = useRef<FileEntry[]>([]);
   const workspaceStartedRef = useRef(false);
   const workspaceStartRef = useRef<() => Promise<void>>(async () => undefined);
@@ -252,8 +426,8 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   useEffect(() => {
     // Folders are saved only once listed, so a pane that is still connecting
     // does not overwrite the folder it is about to restore.
-    savePaneState(tab.id, { sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dual, split, mobileView, ...(sftpPath ? { path: sftpPath } : {}), ...(bPath ? { bPath } : {}) });
-  }, [tab.id, sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dual, split, mobileView, sftpPath, bPath]);
+    savePaneState(tab.id, { sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dual, split, mobileView, paneTree, ...(sftpPath ? { path: sftpPath } : {}), ...(bPath ? { bPath } : {}) });
+  }, [tab.id, sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dual, split, mobileView, paneTree, sftpPath, bPath]);
   useEffect(() => { sftpFilesRef.current = sftpFiles; }, [sftpFiles]);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   useEffect(() => { sshStateRef.current = sshState; }, [sshState]);
@@ -265,15 +439,23 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   useEffect(() => () => { heartbeat.stop(); if (retryTimerRef.current !== null) { window.clearTimeout(retryTimerRef.current); retryTimerRef.current = null; } }, [heartbeat]);
   useEffect(() => createSftpUnmountCleanup(client, () => sftpIdRef.current, closedSftpSessionIdsRef.current), [client]);
   const loadSide = useCallback(async (side: PaneSide, id: string, path: string) => { const result = await client.sftpList(id, path); if (!mountedRef.current) return; if (side === 'a') { setSftpFiles(result.files); setSftpPath(result.path); setSftpStatus(result.path || '/'); } else { setBFiles(result.files); setBPath(result.path); } }, [client]);
-  /** First listing of a new SFTP session: back to the saved folders, home if they are gone. */
+  /** Try each home guess in order, remember the first that lists, and fall back to the root. */
+  const resolveAndLoadHome = useCallback(async (side: PaneSide, id: string) => {
+    for (const candidate of homePathCandidates(host.username)) {
+      try { await loadSide(side, id, candidate); if (!mountedRef.current) return; homePathRef.current = candidate; return; }
+      catch { /* try the next candidate */ }
+    }
+    if (mountedRef.current) await loadSide(side, id, '');
+  }, [host.username, loadSide]);
+  /** First listing of a new SFTP session: back to the saved folder, or start in the home directory. */
   const loadInitialFiles = useCallback(async (id: string) => {
     const saved = savedPaneRef.current ?? {};
-    await (saved.path ? loadSide('a', id, saved.path).catch(() => loadSide('a', id, '')) : loadSide('a', id, ''));
+    await (saved.path ? loadSide('a', id, saved.path).catch(() => resolveAndLoadHome('a', id)) : resolveAndLoadHome('a', id));
     if (saved.dual && mountedRef.current) {
       const fallback = sftpPathRef.current;
       await (saved.bPath ? loadSide('b', id, saved.bPath).catch(() => loadSide('b', id, fallback)) : loadSide('b', id, fallback));
     }
-  }, [loadSide]);
+  }, [loadSide, resolveAndLoadHome]);
   // The server idle-closes SFTP sessions, and restart recovery can leave an old id
   // unusable while the SSH terminal stays attached. Reopen one session and retry a
   // gone operation once, so the file pane heals instead of showing a 409 error.
@@ -336,6 +518,44 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     },
   ), [client, loadSide, runSftpAction]);
 
+  // Inline text editor: download the file, check it is editable text, then open the modal.
+  const openEditor = (side: PaneSide, entry: FileEntry) => {
+    const check = canOpenInEditor(entry);
+    if (!check.ok) { setSftpError(check.reason); return; }
+    const dir = pathRefOf(side).current;
+    const fullPath = '/' + joinSftpPath(dir, entry.name);
+    setEditor({ side, dir, name: entry.name, fullPath, content: '', loading: true, saving: false, error: '' });
+    void (async () => {
+      try {
+        const blob = await runSftpAction((id) => client.sftpDownload(id, joinSftpPath(dir, entry.name)));
+        const buf = new Uint8Array(await blob.arrayBuffer());
+        if (!mountedRef.current) return;
+        const patch = (delta: Partial<NonNullable<EditorState>>) => setEditor((current) => current && current.fullPath === fullPath ? { ...current, ...delta } : current);
+        if (buf.byteLength > MAX_INLINE_EDIT_BYTES) { patch({ loading: false, error: '512 KB 이하의 텍스트 파일만 바로 편집할 수 있습니다.' }); return; }
+        if (isLikelyBinary(buf)) { patch({ loading: false, error: '바이너리 파일은 편집기로 열 수 없습니다. 다운로드해 주세요.' }); return; }
+        patch({ content: new TextDecoder('utf-8').decode(buf), loading: false });
+      } catch (error) {
+        if (!mountedRef.current) return;
+        setEditor((current) => current && current.fullPath === fullPath ? { ...current, loading: false, error: describeError(error) } : current);
+      }
+    })();
+  };
+  const saveEditor = async (nextContent: string) => {
+    const current = editor;
+    if (!current || current.loading || current.saving) return;
+    setEditor((state) => state && state.fullPath === current.fullPath ? { ...state, saving: true, error: '' } : state);
+    try {
+      await runSftpAction(async (id) => {
+        await client.sftpUpload(id, joinSftpPath(current.dir, current.name), new Blob([nextContent], { type: 'text/plain;charset=utf-8' }), true);
+        await loadSide(current.side, id, current.dir);
+      });
+      setEditor((state) => state && state.fullPath === current.fullPath ? { ...state, content: nextContent, saving: false } : state);
+      notifyRef.current(`저장했습니다 · ${current.name}`);
+    } catch (error) {
+      setEditor((state) => state && state.fullPath === current.fullPath ? { ...state, saving: false, error: describeError(error) } : state);
+    }
+  };
+
   useEffect(() => {
     if (!termEl.current) return;
     // No convertEol: the SSH PTY already sends CRLF, and readline/TUIs use a bare LF to move the cursor down one row in the same column. Converting it to CRLF misplaced redrawn long command lines.
@@ -352,6 +572,10 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     // context (too many tabs), the terminal falls back to the DOM renderer by itself.
     try { const webgl = new WebglAddon(); webgl.onContextLoss(() => { try { webgl.dispose(); } catch { /* already disposed */ } }); terminal.loadAddon(webgl); } catch { /* keep the DOM renderer */ }
     const cleanups: Array<() => void> = [];
+    if (search) {
+      const results = search.onDidChangeResults(({ resultIndex, resultCount }) => setSearchResult({ index: resultIndex, count: resultCount }));
+      cleanups.push(() => results.dispose());
+    }
     // 2026-12-05: a finger must reliably scroll the scrollback on a phone —
     // xterm's own iOS touch scroll stutters under the WebGL screen. A locked
     // vertical drag becomes scrollLines() with our own momentum, and while the
@@ -435,7 +659,45 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     controller.start(); termRef.current = terminal; ctrlRef.current = controller; searchAddonRef.current = search;
     return () => { for (const cleanup of cleanups) cleanup(); copyTerminalRef.current = () => false; controller.dispose(); closeSocketRef(wsRef); terminal.dispose(); termRef.current = null; ctrlRef.current = null; searchAddonRef.current = null; modifierRef.current = EMPTY_MODIFIER_BAR; };
   }, [terminalKey]);
-  useEffect(() => { if (active) requestAnimationFrame(() => ctrlRef.current?.fitNow()); }, [active, sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dockMode]);
+  const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+  useIsoLayoutEffect(() => {
+    if (active) ctrlRef.current?.fitNow();
+    setResizeSignal((n) => n + 1);
+  }, [active, sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dockMode, paneTree, zoomedPaneId]);
+  useEffect(() => {
+    if (focusedPaneId === PRIMARY_PANE_ID && focusSignal > 0) termRef.current?.focus();
+  }, [focusedPaneId, focusSignal]);
+  // N-pane keyboard shortcuts (capture phase so xterm never swallows them):
+  // Alt+Arrows move focus between adjacent panes; Alt+Shift+D/E/Z/W split, zoom, close.
+  useEffect(() => {
+    if (!active || sshCollapsed) return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey) return;
+      if (document.querySelector('.rd-root [role="dialog"]')) return;
+      if (!event.shiftKey) {
+        if (paneCount <= 1 || zoomedPaneId !== null) return;
+        const dirMap: Record<string, FocusDirection | undefined> = {
+          ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
+        };
+        const dir = dirMap[event.key];
+        if (!dir) return;
+        const next = findAdjacentPane(paneTree, focusedPaneId, dir);
+        if (!next) return;
+        event.preventDefault();
+        event.stopPropagation();
+        focusPane(next);
+        setFocusSignal((n) => n + 1);
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === 'd') { event.preventDefault(); event.stopPropagation(); splitTargetPane(focusedPaneId, 'horizontal'); }
+      else if (key === 'e') { event.preventDefault(); event.stopPropagation(); splitTargetPane(focusedPaneId, 'vertical'); }
+      else if (key === 'z' && paneCount > 1) { event.preventDefault(); event.stopPropagation(); toggleZoomPane(focusedPaneId); }
+      else if (key === 'w' && focusedPaneId !== PRIMARY_PANE_ID) { event.preventDefault(); event.stopPropagation(); closeSecondaryPane(focusedPaneId); }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [active, sshCollapsed, paneCount, zoomedPaneId, paneTree, focusedPaneId, focusPane, splitTargetPane, toggleZoomPane, closeSecondaryPane]);
   useEffect(() => { const terminal = termRef.current; if (!terminal || terminal.options.fontSize === fontSize) return; terminal.options.fontSize = fontSize; requestAnimationFrame(() => ctrlRef.current?.fitNow()); }, [fontSize]);
 
   // A bar button sends its own bytes without stealing focus from the terminal,
@@ -545,7 +807,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       heartbeat.touch();
       try {
         const message = JSON.parse(event.data);
-        if (message.type === 'output') termRef.current?.write(message.data.data);
+        if (message.type === 'output') { termRef.current?.write(message.data.data); markPaneUnread(PRIMARY_PANE_ID); }
         else if (message.type === 'scrollback' && termRef.current) {
           // Replayed history: copy requests in it (OSC 52) were already handled when they first ran.
           replayingRef.current += 1;
@@ -644,7 +906,30 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const toggleSftpCollapsed = () => setCollapsedPanes((current) => togglePaneCollapse(current, 'sftp'));
   const approveSftpTrust = async () => { if (!sftpTrust) return; setSftpBusy(true); setSftpError(''); try { await client.trustSftpSession(sftpTrust.id); sftpIdRef.current = sftpTrust.id; if (!mountedRef.current) { closeRemoteSessionOnce(sftpTrust.id, closedSftpSessionIdsRef.current, (id) => client.closeSftpSession(id)); return; } setSftpId(sftpTrust.id); setSftpTrust(null); await loadInitialFiles(sftpTrust.id); } catch (error) { if (mountedRef.current) setSftpError(describeError(error)); } finally { if (mountedRef.current) setSftpBusy(false); } };
   const runSftp = async (action: (id: string) => Promise<void>) => { setSftpBusy(true); setSftpError(''); try { await runSftpAction(action); } catch (error) { setSftpError(describeError(error)); } finally { setSftpBusy(false); } };
-  const navigate = (side: PaneSide, path: string) => { if (sftpId) void runSftp((id) => loadSide(side, id, path)); };
+  const navigate = (side: PaneSide, path: string) => { setFileFilters((current) => ({ ...current, [side]: '' })); if (sftpId) void runSftp((id) => loadSide(side, id, path)); };
+  // Jump to the user's home directory: the cached guess, or resolve it live (and reset the filter).
+  const goHome = (side: PaneSide) => {
+    if (homePathRef.current) { navigate(side, homePathRef.current); return; }
+    setFileFilters((current) => ({ ...current, [side]: '' }));
+    void runSftp((id) => resolveAndLoadHome(side, id));
+  };
+  const sendToFocusedTerminal = (data: string): boolean => {
+    const target = focusedPaneIdRef.current;
+    if (target !== PRIMARY_PANE_ID) {
+      const sender = paneSendersRef.current.get(target);
+      if (sender && sender(data)) return true;
+    }
+    const socket = wsRef.current;
+    if (socket?.readyState !== WebSocket.OPEN) return false;
+    socket.send(JSON.stringify({ type: 'input', data: { data } }));
+    termRef.current?.focus();
+    return true;
+  };
+  // Types `cd '<path>'` into the focused SSH terminal so it follows the file pane's folder.
+  const sendCdToTerminal = (sftpDir: string) => {
+    if (!sendToFocusedTerminal(`${cdCommandForSftpPath(sftpDir)}\n`)) return;
+    notifyRef.current(`터미널 이동 · ${sftpDir ? `/${sftpDir}` : '/'}`);
+  };
   const runPrompt = async () => { if (!prompt || !sftpId || !promptValue.trim()) return; const value = promptValue.trim(); const side = prompt.side; const dir = pathRefOf(side).current; await runSftp(async (id) => { if (prompt.mode === 'mkdir') await client.sftpMkdir(id, joinSftpPath(dir, value)); else await client.sftpRename(id, joinSftpPath(dir, prompt.from), joinSftpPath(dir, value)); await loadSide(side, id, dir); notifyRef.current(prompt.mode === 'mkdir' ? '폴더를 만들었습니다' : '이름을 변경했습니다'); }); setPrompt(null); };
   const confirmDelete = async () => { if (!confirm || !sftpId) return; const side = confirm.side; const dir = pathRefOf(side).current; await runSftp(async (id) => { const path = joinSftpPath(dir, confirm.name); if (confirm.kind === 'dir') await client.sftpDeleteDir(id, path); else await client.sftpDeleteFile(id, path); await loadSide(side, id, dir); notifyRef.current('삭제했습니다'); }); setConfirm(null); };
   const selectUpload = async (event: ChangeEvent<HTMLInputElement>, side: PaneSide) => { const file = event.target.files?.[0]; event.target.value = ''; if (!file || !sftpId) return; const dir = pathRefOf(side).current; uploadTarget.current = { side, dir }; const result = await uploadFlow.select(filesRefOf(side).current.map((entry) => entry.name), file); if (result.overwrite) setOverwriteName(file.name); };
@@ -697,7 +982,10 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     setContextMenu(null);
     if (action === 'open') { if (target) void openEntry(side, target); }
     else if (action === 'download') { for (const n of selectedInOrder(sel, namesOf(side))) { const e = entryOf(side, n); if (e && e.type === 'file') void download(n, side); } }
+    else if (action === 'edit') { if (target) openEditor(side, target); }
     else if (action === 'rename') { if (target) { setPromptValue(name); setPrompt({ mode: 'rename', from: name, side }); } }
+    else if (action === 'copy-path') { const fullPath = '/' + joinSftpPath(pathRefOf(side).current, name); void copyText(fullPath).then((ok) => notifyRef.current(ok ? '경로를 복사했습니다' : '복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요')); }
+    else if (action === 'cd-here') { if (target && target.type === 'directory') sendCdToTerminal(joinSftpPath(pathRefOf(side).current, name)); }
     else if (action === 'move') { for (const n of selectedInOrder(sel, namesOf(side))) { const e = entryOf(side, n); if (e) void moveEntry(side, e); } }
     else if (action === 'delete') {
       const names = sel.selected.has(name) ? selectedInOrder(sel, namesOf(side)) : [name];
@@ -753,6 +1041,28 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); deleteSelection(side); }
     else if (event.key === 'Escape') { setSelOf(side)(clearSelection()); }
   };
+  // A snippet types its command into the focused SSH terminal; autoRun adds the final Enter.
+  const sendSnippet = (data: string, name: string) => {
+    if (!sendToFocusedTerminal(data)) return;
+    setSnippetOpen(false);
+    notifyRef.current(`스니펫 · ${name}`);
+  };
+  // Ctrl/Cmd+Shift+P opens the snippet palette from anywhere in the workspace, including inside
+  // the xterm terminal — a capture-phase window listener that swallows the key before the shell sees it.
+  useEffect(() => {
+    if (!active || sshState !== 'attached') return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() !== 'p') return;
+      // Skip while any dialog is open (including the palette itself): Esc and its own buttons close those.
+      if (snippetOpen || pendingTrust || sftpTrust || textView !== null || prompt !== null || confirm !== null || overwriteName !== null || contextMenu !== null || bulkDelete !== null || batchConflicts !== null || editor !== null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setSnippetOpen(true);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [active, sshState, snippetOpen, pendingTrust, sftpTrust, textView, prompt, confirm, overwriteName, contextMenu, bulkDelete, batchConflicts, editor]);
   const closeContextMenu = () => setContextMenu(null);
   useEffect(() => {
     if (!contextMenu) return;
@@ -784,82 +1094,76 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     if (!sel.selected.has(entry.name)) setSelOf(side)(selectEntry(namesOf(side), entry.name, {}, sel));
     setContextMenu({ side, name: entry.name, x: Math.max(8, rect.right - 176), y: rect.bottom + 2 });
   };
+  const commitPath = (side: PaneSide) => {
+    const path = side === 'a' ? sftpPath : bPath;
+    const displayPath = path === '' ? '/' : `/${path}`;
+    const raw = pathDrafts[side];
+    if (raw === null) return;
+    setPathDrafts((current) => ({ ...current, [side]: null }));
+    const trimmed = raw.trim();
+    if (!sftpId || trimmed === '' || trimmed === displayPath) return;
+    // `~` and `~/sub` are typed against the user's home directory (cached guess, else the first candidate).
+    const expanded = expandTildePath(trimmed, homePathRef.current || homePathCandidates(host.username)[0] || '');
+    let target: string;
+    try { target = normalizeSftpPath(expanded.replace(/^\/+/, '')); }
+    catch (error) { setSftpError(describeError(error)); return; }
+    if (target !== path) navigate(side, target);
+  };
   const renderBrowser = (side: PaneSide, withGlobalControls: boolean) => {
     const path = side === 'a' ? sftpPath : bPath;
-    const files = side === 'a' ? sftpFiles : bFiles;
-    const sorted = side === 'a' ? sortedFiles : sortedB;
-    const sel = selOf(side);
-    const selCount = sel.selected.size;
-    const goto = (p: string) => navigate(side, p);
-    const pathDraft = pathDrafts[side];
-    const displayPath = path === '' ? '/' : `/${path}`;
-    // Enter commits a typed path ("/etc", "etc", "/etc/" all work); Escape reverts.
-    const commitPath = () => {
-      const raw = pathDrafts[side];
-      if (raw === null) return;
-      setPathDrafts((current) => ({ ...current, [side]: null }));
-      const trimmed = raw.trim();
-      if (!sftpId || trimmed === '' || trimmed === displayPath) return;
-      let target: string;
-      try { target = normalizeSftpPath(trimmed.replace(/^\/+/, '')); }
-      catch (error) { setSftpError(describeError(error)); return; }
-      if (target !== path) navigate(side, target);
-    };
-    const summary = summarizeSelection(files, sel.selected);
-    const sortMark = (key: SortKey) => sortKey === key ? (sortDir === 'asc' ? '▲' : '▼') : '';
-    const ariaSort = (key: SortKey) => sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
-    const allSelected = files.length > 0 && selCount === files.length;
-    return <>
-      <div className="rd-path-row">
-        <Button iconOnly variant="ghost" size="sm" className="rd-tool" disabled={!path || sftpBusy} onClick={() => goto(parentSftpPath(path))} aria-label="상위 폴더" title="상위 폴더"><IconUp /></Button>
-        <input className="rd-path-input" type="text" aria-label="SFTP 경로" spellCheck={false} autoCapitalize="none" autoComplete="off" disabled={sftpBusy || !sftpId} value={pathDraft ?? displayPath}
-          onChange={(event) => setPathDrafts((current) => ({ ...current, [side]: event.target.value }))}
-          onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commitPath(); } else if (event.key === 'Escape') { event.preventDefault(); setPathDrafts((current) => ({ ...current, [side]: null })); } }}
-          onBlur={commitPath} />
-      </div>
-      <div className="rd-file-tools">
-        <Button iconOnly variant="ghost" size="sm" className="rd-tool" disabled={sftpBusy} onClick={() => goto(path)} aria-label="파일 새로고침" title="새로고침"><IconRefresh /></Button>
-        <Button iconOnly variant="ghost" size="sm" className="rd-tool" disabled={sftpBusy} onClick={() => { setPromptValue(''); setPrompt({ mode: 'mkdir', side }); }} aria-label="새 폴더" title="새 폴더"><IconFolderPlus /></Button>
-        <label className="icon rd-tool rd-upload" title="업로드" aria-label="업로드"><IconUpload /><input type="file" aria-label="업로드할 파일 선택" disabled={sftpBusy} onChange={(event) => void selectUpload(event, side)} /></label>
-        {withGlobalControls && <span className="rd-tool-group rd-desk-only"><span className="rd-tool-sep" aria-hidden="true" />
-          <Button iconOnly size="sm" variant="ghost" className="rd-tool" active={dual} aria-pressed={dual} aria-label="SFTP 창 분할" title="두 개의 파일 창을 나란히 표시" onClick={toggleDual}><IconColumns /></Button>
-          {dockAvailable && <Button iconOnly variant="ghost" size="sm" className="rd-tool" aria-label={dockMode === 'right' ? '파일 창을 아래로' : '파일 창을 오른쪽으로'} title={dockMode === 'right' ? '파일 창을 터미널 아래로 이동' : '파일 창을 터미널 오른쪽으로 이동'} onClick={toggleDock}>{dockMode === 'right' ? <IconDockBottom /> : <IconDockRight />}</Button>}
-          <Button iconOnly variant="ghost" size="sm" className="rd-tool" aria-label="SFTP 접기" aria-expanded={!sftpCollapsed} title="파일 창 접기" onClick={toggleSftpCollapsed}><IconChevronDown /></Button>
-        </span>}
-      </div>
-      <div className="rd-file-head" role="row">
-        <span className="rd-check"><input type="checkbox" aria-label="전체 선택" checked={allSelected} ref={(element) => { if (element) element.indeterminate = selCount > 0 && !allSelected; }} disabled={files.length === 0} onChange={() => setSelOf(side)(allSelected ? clearSelection() : selectAll(sorted.map((entry) => entry.name)))} /></span>
-        <button className={`rd-file-th ${sortKey === 'name' ? 'active' : ''}`} role="columnheader" aria-sort={ariaSort('name')} onClick={() => toggleSort('name')}>이름 {sortMark('name')}</button>
-        <button className={`rd-file-th rd-col-mtime ${sortKey === 'mtime' ? 'active' : ''}`} role="columnheader" aria-sort={ariaSort('mtime')} onClick={() => toggleSort('mtime')}>수정일 {sortMark('mtime')}</button>
-        <button className={`rd-file-th rd-col-size ${sortKey === 'size' ? 'active' : ''}`} role="columnheader" aria-sort={ariaSort('size')} onClick={() => toggleSort('size')}>크기 {sortMark('size')}</button>
-        <span className="rd-file-th" />
-      </div>
-      <ul className={`rd-filelist${dropSide === side ? ' is-drop' : ''}`} role="listbox" aria-multiselectable="true"
-        onDragOver={(event) => event.preventDefault()}
-        onDragEnter={(event) => { if (event.dataTransfer?.types?.includes('Files')) setDropSide(side); }}
-        onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropSide(null); }}
-        onDrop={(event) => { setDropSide(null); dropUpload(event, side); }}>
-        {sorted.map((entry) => {
-          const selected = sel.selected.has(entry.name);
-          const isDir = entry.type === 'directory';
-          const mtime = formatMtime(entry.mtime);
-          const size = isDir ? '' : formatSize(entry.size);
-          return <li className="rd-file-row" key={`${side}/${entry.name}`} role="option" aria-selected={selected} tabIndex={0}
-            onClick={(event) => { if (isCoarsePointer() && isDir && !event.ctrlKey && !event.metaKey && !event.shiftKey) { setContextMenu(null); openEntry(side, entry); return; } selectRow(event, side, entry.name); }}
-            onDoubleClick={() => openEntry(side, entry)} onContextMenu={(event) => openContextMenu(event, side, entry)} onKeyDown={(event) => rowKeyDown(event, side, entry)}>
-            <span className="rd-check" onClick={(event) => event.stopPropagation()}><input type="checkbox" aria-label={`${entry.name} 선택`} checked={selected} onChange={() => setSelOf(side)(selectEntry(namesOf(side), entry.name, { additive: true }, selOf(side)))} /></span>
-            <span className="rd-file-name">{isDir ? <IconFolder /> : <IconFile />}<span className="rd-file-text"><span className="rd-file-label">{entry.name}</span><span className="rd-file-sub">{[mtime, isDir ? '폴더' : size].filter(Boolean).join(' · ')}</span></span></span>
-            <span className="meta rd-col-mtime">{mtime}</span>
-            <span className="meta rd-col-size">{size}</span>
-            <Button iconOnly variant="ghost" size="sm" className="rd-row-more" aria-label={`${entry.name} 메뉴`} aria-haspopup="menu" onClick={(event) => openRowMenu(event, side, entry)}><IconMore /></Button>
-          </li>;
-        })}
-        {files.length === 0 && <li className="rd-empty-state">빈 폴더입니다. 파일을 끌어다 놓으면 업로드됩니다.</li>}
-      </ul>
-      <div className="rd-file-status" role="status">{selCount > 0
-        ? <><span className="rd-status-text">{selCount}개 선택{summary.files > 0 ? ` · ${formatSize(summary.bytes)}` : ''}</span><span className="rd-status-actions"><Button size="sm" disabled={sftpBusy || summary.files === 0} onClick={() => downloadSelection(side)}>다운로드</Button>{dual && <Button size="sm" disabled={sftpBusy} onClick={() => void moveSelection(side)}>다른 창으로</Button>}<Button variant="danger" size="sm" disabled={sftpBusy} onClick={() => deleteSelection(side)}>삭제</Button><Button size="sm" onClick={() => setSelOf(side)(clearSelection())}>해제</Button></span></>
-        : <><span className="rd-status-text">{listingSummary(files)}</span><span className={`rd-status-busy${sftpBusy ? ' is-busy' : ''}`}>{sftpBusy ? sftpStatus.startsWith('업로드') ? sftpStatus : '작업 중…' : ''}</span></>}</div>
-    </>;
+    return (
+    <SftpBrowserColumn
+      side={side}
+      withGlobalControls={withGlobalControls}
+      path={path}
+      files={side === 'a' ? sftpFiles : bFiles}
+      displayed={side === 'a' ? displayedA : displayedB}
+      fileFilter={side === 'a' ? fileFilters.a : fileFilters.b}
+      selection={selOf(side)}
+      pathDraft={pathDrafts[side]}
+      sortKey={sortKey}
+      sortDir={sortDir}
+      sftpId={sftpId}
+      sftpBusy={sftpBusy}
+      sftpStatus={sftpStatus}
+      sshState={sshState}
+      showHidden={showHidden}
+      dual={dual}
+      dockAvailable={dockAvailable}
+      dockMode={dockMode}
+      sftpCollapsed={sftpCollapsed}
+      isDropTarget={dropSide === side}
+      isCoarsePointer={isCoarsePointer}
+      onNavigate={(p) => navigate(side, p)}
+      onNavigateUp={() => navigate(side, parentSftpPath(path))}
+      onGoHome={() => void goHome(side)}
+      onStartPathEdit={(displayPath) => setPathDrafts((current) => ({ ...current, [side]: displayPath }))}
+      onPathDraftChange={(value) => setPathDrafts((current) => ({ ...current, [side]: value }))}
+      onCancelPathEdit={() => setPathDrafts((current) => ({ ...current, [side]: null }))}
+      onCommitPath={() => commitPath(side)}
+      onOpenMkdir={() => { setPromptValue(''); setPrompt({ mode: 'mkdir', side }); }}
+      onSelectUpload={(event) => void selectUpload(event, side)}
+      onSendCdToTerminal={sendCdToTerminal}
+      onToggleShowHidden={() => setShowHidden((current) => !current)}
+      onToggleDual={toggleDual}
+      onToggleDock={toggleDock}
+      onToggleSftpCollapsed={toggleSftpCollapsed}
+      onFileFilterChange={(value) => setFileFilters((current) => ({ ...current, [side]: value }))}
+      onToggleSort={toggleSort}
+      onSetSelection={(next) => setSelOf(side)(next)}
+      onSetDropTarget={(active) => setDropSide(active ? side : null)}
+      onDropUpload={(event) => dropUpload(event, side)}
+      onClearContextMenu={() => setContextMenu(null)}
+      onSelectRow={(event, name) => selectRow(event, side, name)}
+      onOpenEntry={(entry) => openEntry(side, entry)}
+      onOpenContextMenu={(event, entry) => openContextMenu(event, side, entry)}
+      onRowKeyDown={(event, entry) => rowKeyDown(event, side, entry)}
+      onOpenRowMenu={(event, entry) => openRowMenu(event, side, entry)}
+      onDownloadSelection={() => downloadSelection(side)}
+      onMoveSelection={() => void moveSelection(side)}
+      onDeleteSelection={() => deleteSelection(side)}
+    />
+    );
   };
   const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => { dragRef.current = { pointerId: event.pointerId, startY: event.clientY, startHeight: sftpHeight }; event.currentTarget.setPointerCapture(event.pointerId); };
   const drag = (event: ReactPointerEvent<HTMLDivElement>) => { const current = dragRef.current; if (current?.pointerId === event.pointerId) setSftpHeight(clampSftpHeight(current.startHeight + current.startY - event.clientY)); };
@@ -877,32 +1181,117 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     setMobileView(view);
     requestAnimationFrame(() => document.getElementById(`${tab.id}-${view}-tab`)?.focus());
   };
+  const selectMobileView = (view: 'terminal' | 'files') => { setCollapsedPanes(EXPANDED_PANES); setMobileView(view); };
 
   const terminalPanelId = `${tab.id}-terminal`; const filesPanelId = `${tab.id}-files`;
   const overlay = terminalOverlay(sshState, sshStatus);
+  // Severity of the connection-state segment in the bottom bar; 'idle' stays uncolored.
+  const statusTone = sshState === 'attached' || sshState === 'ready' ? 'ok' : sshState === 'connecting' || sshState === 'reconnecting' || sshState === 'trust' ? 'warn' : sshState === 'error' || sshState === 'disconnected' || sshState === 'ended' ? 'danger' : undefined;
+  // Primary terminal stage: in multi-pane mode it carries a compact 24px header and
+  // accent focus ring. In the browser it is portaled into a stable host div so splitting
+  // or closing sibling panes never remounts xterm; during SSR it renders inline.
+  const primaryContent = <div className="rd-term-pane-box" data-focused={paneCount > 1 && focusedPaneId === PRIMARY_PANE_ID || undefined} onPointerDown={() => focusPane(PRIMARY_PANE_ID)}>
+    {paneCount > 1 && <div className="rd-term-subhead">
+      {unreadPanes.has(PRIMARY_PANE_ID) && <span className="rd-pane-unread-dot" role="img" aria-label="새 출력 있음" title="새 출력 있음" />}
+      <span className="rd-term-subhead-title">{host.name}</span>
+      <span className="rd-term-subhead-status">{sshStatus}</span>
+      <button type="button" className="rd-font-btn" disabled={!canSplitMore} title="이 패인 좌우 분할 (Alt+Shift+D)" onClick={() => splitTargetPane(PRIMARY_PANE_ID, 'horizontal')}>좌우</button>
+      <button type="button" className="rd-font-btn" disabled={!canSplitMore} title="이 패인 상하 분할 (Alt+Shift+E)" onClick={() => splitTargetPane(PRIMARY_PANE_ID, 'vertical')}>상하</button>
+      <button type="button" className="rd-font-btn" aria-pressed={zoomedPaneId === PRIMARY_PANE_ID} title="최대화 토글 (Alt+Shift+Z)" onClick={() => toggleZoomPane(PRIMARY_PANE_ID)}>{zoomedPaneId === PRIMARY_PANE_ID ? '복원' : '줌'}</button>
+    </div>}
+    <div className="rd-terminal-stage"><div className="rd-terminal-wrap" ref={termEl} />{termScrolledUp && <button type="button" className="rd-term-jump" aria-label="스크롤백 맨 아래로" title="가장 최근 출력으로 이동" onClick={() => termRef.current?.scrollToBottom()}>맨 아래 ↓</button>}{overlay && <div className="rd-term-overlay" data-tone={overlay.tone}><div className="rd-term-overlay-card" role="status" aria-live="polite">{overlay.tone === 'progress' && <span className="rd-term-overlay-spinner" aria-hidden="true" />}<strong>{overlay.title}</strong>{overlay.detail && <span className="rd-term-overlay-detail">{overlay.detail}</span>}{overlay.action && <Button size="sm" onClick={manualReconnect}>{overlay.action}</Button>}</div></div>}</div>
+  </div>;
+  const primaryHostDiv = getHostDiv(PRIMARY_PANE_ID);
+  const termStageBody = primaryHostDiv === null
+    ? <div className="rd-term-split" data-split="none">{primaryContent}</div>
+    : <>
+      <TerminalSplitTree node={paneTree} zoomedPaneId={zoomedPaneId} attachSlot={attachSlot} onResizeSplit={resizeTreeSplit} onDropHost={dropHostOnPane} />
+      <div className="rd-pane-parking" ref={parkingRef} hidden />
+      {createPortal(primaryContent, primaryHostDiv, PRIMARY_PANE_ID)}
+      {leaves.filter((leaf) => leaf.paneId !== PRIMARY_PANE_ID).map((leaf) => {
+        const subHost = getHostDiv(leaf.paneId);
+        const leafHost = sshHosts.find((item) => item.id === leaf.hostId) ?? host;
+        return subHost ? createPortal(
+          <SecondaryTerminalPane
+            host={leafHost}
+            hosts={sshHosts}
+            client={client}
+            active={active && (zoomedPaneId === null || zoomedPaneId === leaf.paneId)}
+            fontSize={fontSize}
+            focused={focusedPaneId === leaf.paneId}
+            unread={unreadPanes.has(leaf.paneId)}
+            zoomed={zoomedPaneId === leaf.paneId}
+            canSplit={canSplitMore}
+            focusSignal={focusSignal}
+            resizeSignal={resizeSignal}
+            onFocus={() => focusPane(leaf.paneId)}
+            onActivity={() => markPaneUnread(leaf.paneId)}
+            onChangeHost={(nextHostId) => changeSecondaryHost(leaf.paneId, nextHostId)}
+            onRegisterSender={(sender) => { if (sender) paneSendersRef.current.set(leaf.paneId, sender); else paneSendersRef.current.delete(leaf.paneId); }}
+            onSplit={(dir) => splitTargetPane(leaf.paneId, dir)}
+            onToggleZoom={() => toggleZoomPane(leaf.paneId)}
+            onClose={() => closeSecondaryPane(leaf.paneId)}
+          />,
+          subHost,
+          leaf.paneId,
+        ) : null;
+      })}
+    </>;
   return <section id={`${tab.id}-panel`} role="tabpanel" className="rd-workspace" aria-label={`${tab.label} 작업 공간`} hidden={!active} data-workspace-id={tab.id}>
-    <div className="rd-workspace-toolbar"><div className="rd-target"><strong>{host.name}</strong><span>{host.username}@{host.hostname}:{host.port}</span></div><span className={`rd-state rd-state--${sshState}`}>{sshStatus}</span>{latencyMs !== null && <span className="rd-latency" data-level={latencyMs >= 150 ? 'slow' : latencyMs >= 60 ? 'fair' : 'good'} title="브라우저에서 서버까지 왕복 시간입니다. 키를 누른 뒤 글자가 보이기까지 최소 이만큼 걸립니다.">지연 {latencyMs}ms</span>}{reconnectLabel(sshState) && <Button size="sm" className="rd-reconnect" onClick={manualReconnect}>{reconnectLabel(sshState)}</Button>}<button className="rd-font-btn" title="터미널 내용 검색 (Ctrl+F)" onClick={() => setSearchOpen(true)}>검색</button><span className="rd-clip-controls" role="group" aria-label="터미널 클립보드"><button className="rd-font-btn" title="선택한 내용 복사 · 선택이 없으면 터미널 내용을 글자로 열어 고를 수 있습니다" onClick={copyFromTerminal}>복사</button><button className="rd-font-btn" title="클립보드 붙여넣기 · 이미지는 서버에 올린 뒤 경로를 입력합니다" onClick={() => void pasteClipboard()}>붙여넣기</button></span><span className="rd-font-controls" role="group" aria-label="터미널 글자 크기"><button className="rd-font-btn" aria-label="글자 작게" disabled={fontSize <= FONT_MIN} onClick={() => onFontStep?.(-1)}>A−</button><span className="rd-font-size" aria-live="polite">{fontSize}</span><button className="rd-font-btn" aria-label="글자 크게" disabled={fontSize >= FONT_MAX} onClick={() => onFontStep?.(1)}>A+</button></span></div>
-    {pendingTrust && <div className="rd-trust" role="alert"><strong>SSH 호스트 키를 확인해 주세요.</strong><code>{pendingTrust.fingerprint}</code><Button variant="primary" size="sm" onClick={() => void approveTrust()}>신뢰하고 기존 세션 연결</Button></div>}
-    {searchOpen && <div className="rd-term-search" role="search"><label className="rd-search app-search"><span aria-hidden="true"><IconSearch size={14} /></span><input ref={searchInputRef} type="search" aria-label="터미널 내용 검색" placeholder="터미널 내용 검색" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); findInTerminal(event.shiftKey ? 'previous' : 'next'); } else if (event.key === 'Escape') { event.preventDefault(); closeSearch(); } }} /></label><button className="rd-font-btn" aria-label="이전 일치" onClick={() => findInTerminal('previous')}>이전</button><button className="rd-font-btn" aria-label="다음 일치" onClick={() => findInTerminal('next')}>다음</button><button className="rd-font-btn" aria-label="검색 닫기" onClick={closeSearch}>닫기</button></div>}
-    <div className="rd-mobile-segments" role="tablist" aria-label={`${host.name} 작업 보기`} data-glass-host onKeyDown={segmentKeyDown}><GlassLens value={mobileView} /><button id={`${tab.id}-terminal-tab`} role="tab" aria-selected={mobileView === 'terminal'} aria-controls={terminalPanelId} tabIndex={mobileView === 'terminal' ? 0 : -1} onClick={() => { setCollapsedPanes(EXPANDED_PANES); setMobileView('terminal'); }}>{mobileView === 'terminal' && <span data-glass-highlight aria-hidden="true" />}<span>터미널</span></button><button id={`${tab.id}-files-tab`} role="tab" aria-selected={mobileView === 'files'} aria-controls={filesPanelId} tabIndex={mobileView === 'files' ? 0 : -1} onClick={() => { setCollapsedPanes(EXPANDED_PANES); setMobileView('files'); }}>{mobileView === 'files' && <span data-glass-highlight aria-hidden="true" />}<span>파일</span></button></div>
-    <div className="rd-mobile-keys" role="toolbar" aria-label={`${host.name} 특수 키`} data-active={mobileView}>
-      <div className="rd-mobile-keys-row">
-        <button type="button" aria-pressed={modBar.armed.ctrl} className={`rd-mkey rd-mkey--mod${modBar.armed.ctrl ? ' is-active' : ''}${modBar.locked.ctrl ? ' is-locked' : ''}`} title={modBar.locked.ctrl ? 'Ctrl 고정됨 (누르면 해제)' : 'Ctrl (다음 키에 적용 · 두 번 누르면 고정)'} onPointerDown={(event) => { event.preventDefault(); tapMobileModifier('ctrl'); }}>Ctrl</button>
-        <button type="button" aria-pressed={modBar.armed.alt} className={`rd-mkey rd-mkey--mod${modBar.armed.alt ? ' is-active' : ''}${modBar.locked.alt ? ' is-locked' : ''}`} title={modBar.locked.alt ? 'Alt 고정됨 (누르면 해제)' : 'Alt (다음 키에 적용 · 두 번 누르면 고정)'} onPointerDown={(event) => { event.preventDefault(); tapMobileModifier('alt'); }}>Alt</button>
-        {MOBILE_KEY_ROWS[0].map((key) => <button key={key.id} type="button" title={key.title} aria-label={key.title} className="rd-mkey" onPointerDown={(event) => { event.preventDefault(); pressMobileKey(key); }}>{key.label}</button>)}
-        <button type="button" title="터미널 내용 복사" aria-label="터미널 내용 복사" className="rd-mkey rd-mkey--paste" onPointerDown={(event) => event.preventDefault()} onClick={copyFromTerminal}>복사</button>
-        <button type="button" title="클립보드 붙여넣기 (이미지 포함)" aria-label="클립보드 붙여넣기" className="rd-mkey rd-mkey--paste" onPointerDown={(event) => event.preventDefault()} onClick={() => void pasteClipboard()}>붙임</button>
-      </div>
-      <div className="rd-mobile-keys-row">
-        {MOBILE_KEY_ROWS[1].map((key) => <button key={key.id} type="button" title={key.title} aria-label={key.title} className={`rd-mkey${MOBILE_ARROW_IDS.has(key.id) ? ' rd-mkey--arrow' : ''}`} onPointerDown={(event) => { event.preventDefault(); pressMobileKey(key); }} onPointerUp={stopKeyRepeat} onPointerCancel={stopKeyRepeat} onPointerLeave={stopKeyRepeat}>{key.label}</button>)}
-      </div>
-    </div>
+    <WorkspaceToolbar
+      host={host}
+      sshState={sshState}
+      sshStatus={sshStatus}
+      fontSize={fontSize}
+      onFontStep={onFontStep}
+      pendingTrust={pendingTrust}
+      onApproveTrust={() => { void approveTrust(); }}
+      searchOpen={searchOpen}
+      searchInputRef={searchInputRef}
+      searchQuery={searchQuery}
+      onSearchQueryChange={setSearchQuery}
+      searchCaseSensitive={searchCaseSensitive}
+      onToggleSearchCaseSensitive={() => setSearchCaseSensitive((v) => !v)}
+      searchRegex={searchRegex}
+      onToggleSearchRegex={() => setSearchRegex((v) => !v)}
+      searchResult={searchResult}
+      findInTerminal={findInTerminal}
+      onOpenSearch={() => setSearchOpen(true)}
+      onCloseSearch={closeSearch}
+      onSnippetOpen={() => setSnippetOpen(true)}
+      onManualReconnect={manualReconnect}
+      onCopyTerminal={copyFromTerminal}
+      onPasteClipboard={() => { void pasteClipboard(); }}
+      sshCollapsed={sshCollapsed}
+      sftpCollapsed={sftpCollapsed}
+      paneCount={paneCount}
+      canSplitMore={canSplitMore}
+      zoomed={zoomedPaneId !== null}
+      onSplitFocused={(dir) => splitTargetPane(focusedPaneId, dir)}
+      onApplyPreset={applyPreset}
+      onToggleZoom={() => toggleZoomPane(focusedPaneId)}
+      onToggleSshCollapsed={toggleSshCollapsed}
+      onToggleSftpCollapsed={toggleSftpCollapsed}
+    />
+    <MobileTerminalControls
+      hostName={host.name}
+      tabId={tab.id}
+      mobileView={mobileView}
+      onSelectView={selectMobileView}
+      onSegmentKeyDown={segmentKeyDown}
+      modBar={modBar}
+      onTapModifier={tapMobileModifier}
+      onPressKey={pressMobileKey}
+      onStopKeyRepeat={stopKeyRepeat}
+      onCopyTerminal={copyFromTerminal}
+      onPasteClipboard={() => { void pasteClipboard(); }}
+    />
     <div className="rd-split" data-mobile-view={mobileView} data-ssh-collapsed={sshCollapsed} data-sftp-collapsed={sftpCollapsed} data-dock={dockMode}>
-      <div id={terminalPanelId} role="tabpanel" className="rd-terminal-pane" aria-label={`${host.name} 터미널`} data-collapsed={sshCollapsed}><div className="rd-terminal-title"><span>SSH 터미널</span><span className="rd-pane-title-actions"><span className="rd-session-id">{sessionId ? `세션 ${sessionId.slice(0, 8)}` : '대기'}</span>{sftpCollapsed && dockMode === 'right' && <button className="rd-pane-collapse" aria-expanded={false} aria-label="SFTP 창 펼치기" title="파일 창 펼치기" onClick={toggleSftpCollapsed}>SFTP 펼치기</button>}<button className="rd-pane-collapse" aria-label={`SSH ${sshCollapsed ? '펼치기' : '접기'}`} aria-expanded={!sshCollapsed} onClick={toggleSshCollapsed}>{sshCollapsed ? '펼치기' : '접기'}</button></span></div><div className="rd-terminal-stage"><div className="rd-terminal-wrap" ref={termEl} />{termScrolledUp && <button type="button" className="rd-term-jump" aria-label="스크롤백 맨 아래로" title="가장 최근 출력으로 이동" onClick={() => termRef.current?.scrollToBottom()}>맨 아래 ↓</button>}{overlay && <div className="rd-term-overlay" data-tone={overlay.tone}><div className="rd-term-overlay-card" role="status" aria-live="polite">{overlay.tone === 'progress' && <span className="rd-term-overlay-spinner" aria-hidden="true" />}<strong>{overlay.title}</strong>{overlay.detail && <span className="rd-term-overlay-detail">{overlay.detail}</span>}{overlay.action && <Button size="sm" onClick={manualReconnect}>{overlay.action}</Button>}</div></div>}</div><dl className="rd-term-status" aria-label="서버 정보">{[...terminalStatusSegments(host, { status: sshStatus, sessionId: sessionId || null, latencyMs }), ...(metrics ? metricsSegments(metrics) : [])].map((segment) => <div className="rd-term-status-item" key={segment.label} title={segment.detail ?? segment.label}><dt aria-label={segment.label}>{segment.short}</dt><dd>{segment.value}</dd></div>)}</dl></div>
+      <div id={terminalPanelId} role="tabpanel" className="rd-terminal-pane" aria-label={`${host.name} 터미널`} data-collapsed={sshCollapsed} data-slim={!sshCollapsed}><div className="rd-terminal-title"><span>SSH 터미널</span><span className="rd-pane-title-actions">{sftpCollapsed && dockMode === 'right' && <button className="rd-pane-collapse" aria-expanded={false} aria-label="SFTP 창 펼치기" title="파일 창 펼치기" onClick={toggleSftpCollapsed}>SFTP 펼치기</button>}<button className="rd-pane-collapse" aria-label={`SSH ${sshCollapsed ? '펼치기' : '접기'}`} aria-expanded={!sshCollapsed} onClick={toggleSshCollapsed}>{sshCollapsed ? '펼치기' : '접기'}</button></span></div>{termStageBody}<dl className="rd-term-status" aria-label="서버 정보">{[...terminalStatusSegments(host, { status: sshStatus, sessionId: sessionId || null, latencyMs }), ...(metrics ? metricsSegments(metrics) : [])].map((segment) => <div className="rd-term-status-item" key={segment.label} title={segment.detail ?? segment.label} data-tone={segment.label === '상태' ? statusTone : segment.tone}><dt aria-label={segment.label}>{segment.short}</dt><dd>{segment.value}</dd></div>)}</dl></div>
       {!sftpCollapsed && !sshCollapsed && (dockMode === 'right'
         ? <div className="rd-divider rd-divider--v" role="separator" aria-label="터미널과 SFTP 패널 너비" aria-orientation="vertical" aria-valuemin={MIN_SFTP_WIDTH} aria-valuemax={Math.max(MIN_SFTP_WIDTH, containerWidth)} aria-valuenow={sftpWidth} tabIndex={0} onPointerDown={startDragW} onPointerMove={dragW} onPointerUp={stopDragW} onPointerCancel={stopDragW} onKeyDown={resizeWidthWithKeyboard} />
         : <div className="rd-divider" role="separator" aria-label="SSH와 SFTP 패널 높이" aria-orientation="horizontal" aria-valuemin={MIN_SFTP_HEIGHT} aria-valuemax={MAX_SFTP_HEIGHT} aria-valuenow={sftpHeight} tabIndex={0} onPointerDown={startDrag} onPointerMove={drag} onPointerUp={stopDrag} onPointerCancel={stopDrag} onKeyDown={resizeWithKeyboard} />)}
-      <aside id={filesPanelId} role="tabpanel" className="rd-sftp-pane" aria-label={`${host.name} SFTP 파일`} data-collapsed={sftpCollapsed} data-slim={Boolean(sftpId) && !sftpCollapsed && !dual && !(sshCollapsed && dockMode === 'right')} style={!sftpCollapsed && !sshCollapsed ? (dockMode === 'right' ? { width: sftpWidth } : { height: sftpHeight }) : undefined}><div className="rd-pane-title"><span>SFTP</span><span className="rd-pane-title-actions"><span className={sftpError ? 'error' : ''}>{sftpBusy ? (uploadProgress ? `업로드 ${uploadProgress.percent}% · ${uploadProgress.name}` : '작업 중…') : sftpStatus}</span><button className="rd-pane-collapse" aria-pressed={dual} aria-label="SFTP 창 분할" title="두 개의 파일 창을 나란히 표시" onClick={toggleDual}>분할</button>{dockAvailable && <button className="rd-pane-collapse" aria-label={dockMode === 'right' ? '파일 창을 아래로' : '파일 창을 오른쪽으로'} onClick={toggleDock}>{dockMode === 'right' ? '아래로' : '오른쪽으로'}</button>}{sshCollapsed && dockMode === 'right' && <button className="rd-pane-collapse" aria-expanded={false} aria-label="SSH 창 펼치기" title="터미널 창 펼치기" onClick={toggleSshCollapsed}>SSH 펼치기</button>}<button className="rd-pane-collapse" aria-label={`SFTP ${sftpCollapsed ? '펼치기' : '접기'}`} aria-expanded={!sftpCollapsed} onClick={toggleSftpCollapsed}>{sftpCollapsed ? '펼치기' : '접기'}</button></span></div><div className="rd-sftp-body">
+      <aside id={filesPanelId} role="tabpanel" className="rd-sftp-pane" aria-label={`${host.name} SFTP 파일`} data-collapsed={sftpCollapsed} data-slim={Boolean(sftpId) && !sftpCollapsed && !dual && !(sshCollapsed && dockMode === 'right')} style={!sftpCollapsed && !sshCollapsed ? (dockMode === 'right' ? { width: sftpWidth } : { height: sftpHeight }) : undefined}><div className="rd-pane-title"><span>SFTP</span><span className="rd-pane-title-actions"><span className={sftpError ? 'error' : ''}>{sftpBusy ? (uploadProgress ? `업로드 ${uploadProgress.percent}% · ${uploadProgress.name}` : '작업 중…') : sftpStatus}</span><button className="rd-pane-collapse" aria-pressed={dual} aria-label="SFTP 창 분할" title="두 개의 파일 창을 나란히 표시" onClick={toggleDual}>분할</button>{dockAvailable && <button className="rd-pane-collapse" aria-label={dockMode === 'right' ? '파일 창을 아래로' : '파일 창을 왼쪽으로'} onClick={toggleDock}>{dockMode === 'right' ? '아래로' : '왼쪽으로'}</button>}{sshCollapsed && dockMode === 'right' && <button className="rd-pane-collapse" aria-expanded={false} aria-label="SSH 창 펼치기" title="터미널 창 펼치기" onClick={toggleSshCollapsed}>SSH 펼치기</button>}<button className="rd-pane-collapse" aria-label={`SFTP ${sftpCollapsed ? '펼치기' : '접기'}`} aria-expanded={!sftpCollapsed} onClick={toggleSftpCollapsed}>{sftpCollapsed ? '펼치기' : '접기'}</button></span></div><div className="rd-sftp-body">
         {sftpTrust && <div className="rd-trust compact-trust" role="alert"><span>SFTP 키 확인</span><code>{sftpTrust.fingerprint}</code><Button variant="primary" size="sm" onClick={() => void approveSftpTrust()}>신뢰</Button></div>}
         {sftpError && !sftpId && <div className="rd-sftp-unavailable" role="status">파일 패널만 사용할 수 없습니다.<br />{sftpError}<Button size="sm" onClick={() => void connectSftp()}>다시 시도</Button></div>}
         {sftpError && sftpId && <div className="rd-sftp-error" role="alert"><span>{sftpError}</span><Button iconOnly variant="ghost" size="sm" aria-label="오류 닫기" onClick={() => setSftpError('')}><IconClose size={14} /></Button></div>}
@@ -910,13 +1299,40 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
         {sftpId && (dual ? <div className="rd-sftp-duo" ref={duoRef}><div className="rd-sftp-col" style={{ flexGrow: split, flexBasis: 0 }}>{renderBrowser('a', false)}</div><div className="rd-sftp-vdivider" role="separator" aria-orientation="vertical" aria-label="두 파일 창 너비 조절" aria-valuemin={25} aria-valuemax={75} aria-valuenow={Math.round(split * 100)} tabIndex={0} onPointerDown={startSplitDrag} onPointerMove={moveSplitDrag} onPointerUp={endSplitDrag} onPointerCancel={endSplitDrag} onKeyDown={splitKey} /><div className="rd-sftp-col" style={{ flexGrow: 1 - split, flexBasis: 0 }}>{renderBrowser('b', false)}</div></div> : <div className="rd-sftp-col">{renderBrowser('a', true)}</div>)}
       </div></aside>
     </div>
-    {textView !== null && <Dialog label="터미널 내용 복사" onCancel={closeTextView}><div className="rd-textview"><p className="rd-textview-hint">복사할 부분을 선택한 뒤 ‘복사’를 누르세요. 선택하지 않으면 전체를 복사합니다.</p><textarea ref={textViewRef} className="rd-textview-text" readOnly spellCheck={false} wrap="off" value={textView} aria-label="터미널 내용" /><div className="rd-modal-actions"><Button  onClick={closeTextView}>닫기</Button><Button variant="primary" onClick={copyTextView}>복사</Button></div></div></Dialog>}
-    {prompt && <Dialog light small label={prompt.mode === 'mkdir' ? '새 폴더 이름' : '이름 변경'} onCancel={() => setPrompt(null)}><label>{prompt.mode === 'mkdir' ? '새 폴더 이름' : '새 이름'}<input value={promptValue} onChange={(event) => setPromptValue(event.target.value)} /></label><div className="rd-modal-actions"><Button  onClick={() => setPrompt(null)}>취소</Button><Button variant="primary" disabled={!promptValue.trim()} onClick={() => void runPrompt()}>확인</Button></div></Dialog>}
-    {confirm && <Dialog light small label="삭제 확인" onCancel={() => setConfirm(null)}><p><strong>{confirm.name}</strong>을(를) 삭제할까요? {confirm.kind === 'dir' && '빈 폴더만 삭제할 수 있습니다.'}</p><div className="rd-modal-actions"><Button  onClick={() => setConfirm(null)}>취소</Button><Button variant="danger" onClick={() => void confirmDelete()}>삭제</Button></div></Dialog>}
-    {overwriteName && <Dialog light small label="덮어쓰기 확인" onCancel={() => { uploadFlow.cancel(); setOverwriteName(null); }}><p><strong>{overwriteName}</strong> 파일을 덮어쓸까요?</p><div className="rd-modal-actions"><Button  onClick={() => { uploadFlow.cancel(); setOverwriteName(null); }}>취소</Button><Button variant="danger" onClick={() => { setOverwriteName(null); void uploadFlow.confirm(); }}>덮어쓰기</Button></div></Dialog>}
-    {contextMenu && (() => { const target = entryOf(contextMenu.side, contextMenu.name); if (!target) return null; const sel = selOf(contextMenu.side); const items = contextMenuItems({ entry: { name: target.name, type: target.type }, selectionCount: Math.max(1, sel.selected.size), dual }); return <div className="rd-context-menu" role="menu" style={{ left: Math.max(8, Math.min(contextMenu.x, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 184)), top: Math.max(8, Math.min(contextMenu.y, (typeof window !== 'undefined' ? window.innerHeight : 800) - 8 - items.length * 32)) }}>{items.map((item) => <button role="menuitem" key={item.id} className={item.danger ? 'danger' : ''} onClick={() => runContextAction(item.id)}>{item.label}</button>)}</div>; })()}
-    {bulkDelete && <Dialog light small label="삭제 확인" onCancel={() => setBulkDelete(null)}><p><strong>{bulkDelete.items.length}개</strong> 항목을 삭제할까요? {bulkDelete.items.some((item) => item.kind === 'dir') && '빈 폴더는 비어 있어야 삭제할 수 있습니다.'}</p><div className="rd-modal-actions"><Button  onClick={() => setBulkDelete(null)}>취소</Button><Button variant="danger" onClick={() => void confirmBulkDelete()}>삭제</Button></div></Dialog>}
-    {toast && <div className="rd-toast" role="status" aria-live="polite">{toast}</div>}
-    {batchConflicts && <Dialog light small label="덮어쓰기 확인" onCancel={() => { batchUpload.cancel(); setBatchConflicts(null); }}><p>이미 존재하는 파일 <strong>{batchConflicts.length}개</strong>를 덮어쓸까요?</p><ul className="rd-conflict-list">{batchConflicts.map((name) => <li key={name}>{name}</li>)}</ul><div className="rd-modal-actions"><Button  onClick={() => { batchUpload.cancel(); setBatchConflicts(null); }}>그만두기</Button><Button variant="danger" onClick={() => { setBatchConflicts(null); void batchUpload.confirmAll(); }}>덮어쓰기</Button></div></Dialog>}
+    <WorkspaceModals
+      textView={textView}
+      textViewRef={textViewRef}
+      onCloseTextView={closeTextView}
+      onCopyTextView={copyTextView}
+      prompt={prompt}
+      promptValue={promptValue}
+      onPromptValueChange={setPromptValue}
+      onCancelPrompt={() => setPrompt(null)}
+      onRunPrompt={() => void runPrompt()}
+      confirm={confirm}
+      onCancelConfirm={() => setConfirm(null)}
+      onConfirmDelete={() => void confirmDelete()}
+      overwriteName={overwriteName}
+      onCancelOverwrite={() => { uploadFlow.cancel(); setOverwriteName(null); }}
+      onConfirmOverwrite={() => { setOverwriteName(null); void uploadFlow.confirm(); }}
+      contextMenu={contextMenu}
+      dual={dual}
+      entryOf={entryOf}
+      selectionCountOf={(side) => selOf(side).selected.size}
+      onRunContextAction={runContextAction}
+      bulkDelete={bulkDelete}
+      onCancelBulkDelete={() => setBulkDelete(null)}
+      onConfirmBulkDelete={() => void confirmBulkDelete()}
+      snippetOpen={snippetOpen}
+      onRunSnippet={sendSnippet}
+      onCloseSnippet={() => { setSnippetOpen(false); requestAnimationFrame(() => termRef.current?.focus()); }}
+      toast={toast}
+      editor={editor}
+      onSaveEditor={saveEditor}
+      onCloseEditor={() => setEditor(null)}
+      batchConflicts={batchConflicts}
+      onCancelBatchConflicts={() => { batchUpload.cancel(); setBatchConflicts(null); }}
+      onConfirmBatchConflicts={() => { setBatchConflicts(null); void batchUpload.confirmAll(); }}
+    />
   </section>;
 }
