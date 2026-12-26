@@ -36,6 +36,8 @@ import { createSftpUnmountCleanup } from './sftp-cleanup.js';
 import { runWithSftpRecovery } from './sftp-session-recovery.js';
 import { shouldStreamDownload, summarizeBulkDelete } from './sftp-download.js';
 import { contextMenuItems, type ContextActionId } from './sftp-context-menu.js';
+import { MAX_INLINE_EDIT_BYTES, canOpenInEditor, isLikelyBinary } from './sftp-editor.js';
+import { SftpEditorModal } from './SftpEditorModal.js';
 import { createBatchUploadFlow } from './sftp-batch-upload.js';
 import { clearSelection, emptySelection, moveCursor, pruneSelection, selectAll, selectEntry, selectedInOrder, type Selection } from './sftp-selection.js';
 import { createSshUnmountCleanup } from './ssh-cleanup.js';
@@ -58,6 +60,7 @@ type ConfirmState = { kind: 'file' | 'dir'; name: string; side: PaneSide } | nul
 type PromptState = { mode: 'mkdir'; side: PaneSide } | { mode: 'rename'; from: string; side: PaneSide } | null;
 type ContextMenuState = { side: PaneSide; name: string; x: number; y: number } | null;
 type BulkDeleteState = { side: PaneSide; items: { name: string; kind: 'file' | 'dir' }[] } | null;
+type EditorState = { side: PaneSide; dir: string; name: string; fullPath: string; content: string; loading: boolean; saving: boolean; error: string } | null;
 
 /** Label of the manual (re)connect button for a terminal state, or null when none applies. */
 export function reconnectLabel(state: SshUiState): string | null {
@@ -245,6 +248,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
   const [bulkDelete, setBulkDelete] = useState<BulkDeleteState>(null);
   const [batchConflicts, setBatchConflicts] = useState<string[] | null>(null);
+  const [editor, setEditor] = useState<EditorState>(null);
   const selOf = (side: PaneSide): Selection => side === 'a' ? selA : selB;
   const setSelOf = (side: PaneSide) => (side === 'a' ? setSelA : setSelB);
   const namesOf = (side: PaneSide) => (side === 'a' ? displayedA : displayedB).map((entry) => entry.name);
@@ -354,6 +358,44 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       catch (error) { setSftpError(describeError(error)); } finally { setSftpBusy(false); setUploadProgress(null); }
     },
   ), [client, loadSide, runSftpAction]);
+
+  // Inline text editor: download the file, check it is editable text, then open the modal.
+  const openEditor = (side: PaneSide, entry: FileEntry) => {
+    const check = canOpenInEditor(entry);
+    if (!check.ok) { setSftpError(check.reason); return; }
+    const dir = pathRefOf(side).current;
+    const fullPath = '/' + joinSftpPath(dir, entry.name);
+    setEditor({ side, dir, name: entry.name, fullPath, content: '', loading: true, saving: false, error: '' });
+    void (async () => {
+      try {
+        const blob = await runSftpAction((id) => client.sftpDownload(id, joinSftpPath(dir, entry.name)));
+        const buf = new Uint8Array(await blob.arrayBuffer());
+        if (!mountedRef.current) return;
+        const patch = (delta: Partial<NonNullable<EditorState>>) => setEditor((current) => current && current.fullPath === fullPath ? { ...current, ...delta } : current);
+        if (buf.byteLength > MAX_INLINE_EDIT_BYTES) { patch({ loading: false, error: '512 KB 이하의 텍스트 파일만 바로 편집할 수 있습니다.' }); return; }
+        if (isLikelyBinary(buf)) { patch({ loading: false, error: '바이너리 파일은 편집기로 열 수 없습니다. 다운로드해 주세요.' }); return; }
+        patch({ content: new TextDecoder('utf-8').decode(buf), loading: false });
+      } catch (error) {
+        if (!mountedRef.current) return;
+        setEditor((current) => current && current.fullPath === fullPath ? { ...current, loading: false, error: describeError(error) } : current);
+      }
+    })();
+  };
+  const saveEditor = async (nextContent: string) => {
+    const current = editor;
+    if (!current || current.loading || current.saving) return;
+    setEditor((state) => state && state.fullPath === current.fullPath ? { ...state, saving: true, error: '' } : state);
+    try {
+      await runSftpAction(async (id) => {
+        await client.sftpUpload(id, joinSftpPath(current.dir, current.name), new Blob([nextContent], { type: 'text/plain;charset=utf-8' }), true);
+        await loadSide(current.side, id, current.dir);
+      });
+      setEditor((state) => state && state.fullPath === current.fullPath ? { ...state, content: nextContent, saving: false } : state);
+      notifyRef.current(`저장했습니다 · ${current.name}`);
+    } catch (error) {
+      setEditor((state) => state && state.fullPath === current.fullPath ? { ...state, saving: false, error: describeError(error) } : state);
+    }
+  };
 
   useEffect(() => {
     if (!termEl.current) return;
@@ -728,6 +770,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     setContextMenu(null);
     if (action === 'open') { if (target) void openEntry(side, target); }
     else if (action === 'download') { for (const n of selectedInOrder(sel, namesOf(side))) { const e = entryOf(side, n); if (e && e.type === 'file') void download(n, side); } }
+    else if (action === 'edit') { if (target) openEditor(side, target); }
     else if (action === 'rename') { if (target) { setPromptValue(name); setPrompt({ mode: 'rename', from: name, side }); } }
     else if (action === 'copy-path') { const fullPath = '/' + joinSftpPath(pathRefOf(side).current, name); void copyText(fullPath).then((ok) => notifyRef.current(ok ? '경로를 복사했습니다' : '복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요')); }
     else if (action === 'cd-here') { if (target && target.type === 'directory') sendCdToTerminal(joinSftpPath(pathRefOf(side).current, name)); }
@@ -973,6 +1016,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     {contextMenu && (() => { const target = entryOf(contextMenu.side, contextMenu.name); if (!target) return null; const sel = selOf(contextMenu.side); const items = contextMenuItems({ entry: { name: target.name, type: target.type }, selectionCount: Math.max(1, sel.selected.size), dual }); return <div className="rd-context-menu" role="menu" style={{ left: Math.max(8, Math.min(contextMenu.x, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 184)), top: Math.max(8, Math.min(contextMenu.y, (typeof window !== 'undefined' ? window.innerHeight : 800) - 8 - items.length * 32)) }}>{items.map((item) => <button role="menuitem" key={item.id} className={item.danger ? 'danger' : ''} onClick={() => runContextAction(item.id)}>{item.label}</button>)}</div>; })()}
     {bulkDelete && <Dialog light small label="삭제 확인" onCancel={() => setBulkDelete(null)}><p><strong>{bulkDelete.items.length}개</strong> 항목을 삭제할까요? {bulkDelete.items.some((item) => item.kind === 'dir') && '빈 폴더는 비어 있어야 삭제할 수 있습니다.'}</p><div className="rd-modal-actions"><Button  onClick={() => setBulkDelete(null)}>취소</Button><Button variant="danger" onClick={() => void confirmBulkDelete()}>삭제</Button></div></Dialog>}
     {toast && <div className="rd-toast" role="status" aria-live="polite">{toast}</div>}
+    {editor && <SftpEditorModal filePath={editor.fullPath} fileName={editor.name} initialContent={editor.content} loading={editor.loading} saving={editor.saving} error={editor.error} onSave={(next) => void saveEditor(next)} onClose={() => setEditor(null)} />}
     {batchConflicts && <Dialog light small label="덮어쓰기 확인" onCancel={() => { batchUpload.cancel(); setBatchConflicts(null); }}><p>이미 존재하는 파일 <strong>{batchConflicts.length}개</strong>를 덮어쓸까요?</p><ul className="rd-conflict-list">{batchConflicts.map((name) => <li key={name}>{name}</li>)}</ul><div className="rd-modal-actions"><Button  onClick={() => { batchUpload.cancel(); setBatchConflicts(null); }}>그만두기</Button><Button variant="danger" onClick={() => { setBatchConflicts(null); void batchUpload.confirmAll(); }}>덮어쓰기</Button></div></Dialog>}
   </section>;
 }

@@ -331,6 +331,18 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-textview { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .rd-textview-hint { margin: 0; color: var(--rd-muted); font-size: 12px; }
 .rd-textview-text { width: 100%; height: min(60vh, 520px); resize: none; padding: 10px; border: 1px solid var(--rd-border-strong); border-radius: 6px; background: var(--rd-term-bg); color: var(--rd-term-fg); font-family: "JetBrains Mono", "Cascadia Mono", "SF Mono", Menlo, Consolas, "D2Coding", "Noto Sans Mono CJK KR", ui-monospace, monospace; font-size: 13px; line-height: 1.35; white-space: pre; overflow: auto; -webkit-user-select: text; user-select: text; }
+/* Inline SFTP text editor (SftpEditorModal) */
+.rd-editor { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.rd-editor-meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; color: var(--rd-muted); }
+.rd-editor-path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-fg-2); font-size: 12px; }
+.rd-editor-dirty { flex: 0 0 auto; padding: 2px 7px; border-radius: 999px; background: var(--rd-warn-bg); color: var(--rd-warn-fg); font-weight: 600; font-size: 11px; }
+.rd-editor-summary { flex: 0 0 auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rd-editor-wrap { flex: 0 0 auto; padding: 2px 8px; border: 1px solid var(--rd-border-strong); border-radius: 999px; background: var(--rd-panel-2); color: var(--rd-fg-2); font-size: 11px; }
+.rd-editor-wrap[aria-pressed="true"] { background: var(--rd-selected); border-color: var(--rd-accent); color: var(--rd-accent-strong); }
+.rd-editor-textarea { width: 100%; height: min(62vh, 540px); resize: vertical; padding: 10px; border: 1px solid var(--rd-border-strong); border-radius: 6px; background: var(--rd-term-bg); color: var(--rd-term-fg); font-family: "JetBrains Mono", "Cascadia Mono", "SF Mono", Menlo, Consolas, "D2Coding", "Noto Sans Mono CJK KR", ui-monospace, monospace; font-size: 13px; line-height: 1.35; white-space: pre-wrap; overflow: auto; -webkit-user-select: text; user-select: text; }
+.rd-editor-textarea[wrap="off"] { white-space: pre; }
+.rd-editor-dirty-confirm { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--rd-warn-border); border-radius: 8px; background: var(--rd-warn-bg); color: var(--rd-fg-strong); font-size: 12px; }
+.rd-editor-dirty-confirm-actions { display: flex; gap: 7px; }
 /* Scrollback search row */
 .rd-term-search { display: flex; align-items: center; gap: 4px; margin: 4px 8px 0; }
 .rd-term-search .rd-search { flex: 1 1 auto; margin: 0; }
@@ -446,6 +458,7 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-modal-box { width: min(520px, 100%); max-height: calc(100dvh - 48px); overflow: auto; padding: 18px; border: 1px solid var(--glass-edge); border-radius: 16px; background: var(--glass-surface-strong); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); backdrop-filter: blur(var(--glass-blur)) saturate(140%); box-shadow: var(--glass-shadow), 0 24px 80px var(--rd-shadow); }
 /* Kept before .rd-modal-box.small to preserve the original cascade order between equal-specificity rules. */
 .rd-modal-box:has(.rd-textview) { width: min(920px, 100%); }
+.rd-modal-box:has(.rd-editor) { width: min(920px, 100%); }
 .rd-modal-box.small { width: min(390px, 100%); }
 .rd-modal-title { margin-bottom: 16px; font-size: 17px; font-weight: 600; color: var(--rd-fg-strong); }
 .rd-modal-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 16px; }
