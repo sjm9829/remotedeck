@@ -65,6 +65,36 @@ export function closeWorkspaceTab(state: WorkspaceTabsState, id: WorkspaceTabId)
   return { tabs, activeTabId: nextActive };
 }
 
+/** Rename one tab's label. Trims whitespace; returns the same state when the tab
+ *  is unknown, the trimmed label is empty, or the label is unchanged. */
+export function renameWorkspaceTab(state: WorkspaceTabsState, id: WorkspaceTabId, label: string): WorkspaceTabsState {
+  const trimmed = label.trim();
+  const index = state.tabs.findIndex((tab) => tab.id === id);
+  if (index < 0 || trimmed === '' || state.tabs[index].label === trimmed) return state;
+  const tabs = state.tabs.map((tab, i) => (i === index ? { ...tab, label: trimmed } : tab));
+  return { ...state, tabs };
+}
+
+/** Keep only one tab (and make it active); every other tab is dropped. */
+export function closeOtherWorkspaceTabs(state: WorkspaceTabsState, keepId: WorkspaceTabId): WorkspaceTabsState {
+  const kept = state.tabs.find((tab) => tab.id === keepId);
+  if (!kept || state.tabs.length <= 1) return state;
+  return { tabs: [kept], activeTabId: keepId };
+}
+
+/** Alt+1..8 activate tabs by position, Alt+9 always the last tab. Returns the
+ *  zero-based tab index, or null when the shortcut does not apply. */
+export function tabIndexFromShortcut(event: { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; key: string }, count: number): number | null {
+  if (count <= 0) return null;
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+  if (event.key >= '1' && event.key <= '8') {
+    const index = Number(event.key) - 1;
+    return index < count ? index : null;
+  }
+  if (event.key === '9') return count - 1;
+  return null;
+}
+
 /** Record (or clear) the live SSH session id of one tab. Returns the same state when unchanged. */
 export function setWorkspaceTabSession(state: WorkspaceTabsState, id: WorkspaceTabId, sessionId: string | null): WorkspaceTabsState {
   const index = state.tabs.findIndex((tab) => tab.id === id);
