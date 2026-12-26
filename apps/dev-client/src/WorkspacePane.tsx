@@ -31,6 +31,8 @@ import { DEFAULT_SFTP_WIDTH, MIN_SFTP_WIDTH, canDockRight, clampSftpWidth, effec
 import { IconClose } from './icons.js';
 import { RECONNECT_LABELS, terminalOverlay, type SshUiState } from './terminal-overlay.js';
 import { DEFAULT_SPLIT, clampSplit, otherSide, planBulkMove, planMove, resizeSplitWithKey, type PaneSide } from './dual-pane.js';
+import { DEFAULT_TERM_SPLIT_RATIO, clampTermSplitRatio, nextSplitMode, resizeTermSplitWithKey, type TerminalSplitMode } from './terminal-split.js';
+import { SecondaryTerminalPane } from './SecondaryTerminalPane.js';
 import { createSftpUnmountCleanup } from './sftp-cleanup.js';
 import { runWithSftpRecovery } from './sftp-session-recovery.js';
 import { shouldStreamDownload, summarizeBulkDelete } from './sftp-download.js';
@@ -231,6 +233,11 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const bFilesRef = useRef<FileEntry[]>([]);
   const duoRef = useRef<HTMLDivElement | null>(null);
   const dragSplitRef = useRef<{ pointerId: number; startX: number; rectWidth: number; startSplit: number } | null>(null);
+  // Terminal split (주 터미널 + 보조 터미널): mode + drag/keyboard adjustable ratio.
+  const [termSplit, setTermSplit] = useState<TerminalSplitMode>('none');
+  const [termSplitRatio, setTermSplitRatio] = useState(DEFAULT_TERM_SPLIT_RATIO);
+  const termSplitRef = useRef<HTMLDivElement | null>(null);
+  const dragTermRef = useRef<{ pointerId: number; start: number; span: number; startRatio: number } | null>(null);
   const uploadTarget = useRef<{ side: PaneSide; dir: string }>({ side: 'a', dir: '' });
   const sortedB = useMemo(() => sortEntries(bFiles, sortKey, sortDir), [bFiles, sortKey, sortDir]);
   // What the list actually shows after the hidden toggle and the name filter: selection,
@@ -510,7 +517,14 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     controller.start(); termRef.current = terminal; ctrlRef.current = controller; searchAddonRef.current = search;
     return () => { for (const cleanup of cleanups) cleanup(); copyTerminalRef.current = () => false; controller.dispose(); closeSocketRef(wsRef); terminal.dispose(); termRef.current = null; ctrlRef.current = null; searchAddonRef.current = null; modifierRef.current = EMPTY_MODIFIER_BAR; };
   }, [terminalKey]);
-  useEffect(() => { if (active) requestAnimationFrame(() => ctrlRef.current?.fitNow()); }, [active, sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dockMode]);
+  useEffect(() => {
+    // Toggling the split re-parents the terminal wrap in the DOM; re-home the
+    // xterm element (kept on the Terminal instance) so the buffer survives.
+    const terminal = termRef.current;
+    const wrap = termEl.current;
+    if (terminal?.element && wrap && terminal.element.parentElement !== wrap) wrap.appendChild(terminal.element);
+    if (active) requestAnimationFrame(() => ctrlRef.current?.fitNow());
+  }, [active, sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dockMode, termSplit, termSplitRatio]);
   useEffect(() => { const terminal = termRef.current; if (!terminal || terminal.options.fontSize === fontSize) return; terminal.options.fontSize = fontSize; requestAnimationFrame(() => ctrlRef.current?.fitNow()); }, [fontSize]);
 
   // A bar button sends its own bytes without stealing focus from the terminal,
@@ -893,6 +907,26 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   };
   const endSplitDrag = (event: React.PointerEvent<HTMLDivElement>) => { if (dragSplitRef.current?.pointerId === event.pointerId) dragSplitRef.current = null; };
   const splitKey = (event: React.KeyboardEvent<HTMLDivElement>) => { const next = resizeSplitWithKey(split, event.key); if (next !== split) { event.preventDefault(); setSplit(next); } };
+  // Terminal split divider: pointer drag and arrow-key/Home/End keyboard resize.
+  const startTermSplitDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = termSplitRef.current?.getBoundingClientRect();
+    const span = termSplit === 'horizontal' ? rect?.width ?? 0 : rect?.height ?? 0;
+    if (!span) return;
+    dragTermRef.current = { pointerId: event.pointerId, start: termSplit === 'horizontal' ? event.clientX : event.clientY, span, startRatio: termSplitRatio };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const moveTermSplitDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragTermRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const delta = (termSplit === 'horizontal' ? event.clientX : event.clientY) - drag.start;
+    setTermSplitRatio(clampTermSplitRatio(drag.startRatio + delta / drag.span));
+  };
+  const endTermSplitDrag = (event: ReactPointerEvent<HTMLDivElement>) => { if (dragTermRef.current?.pointerId === event.pointerId) dragTermRef.current = null; };
+  const termSplitKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (termSplit === 'none') return;
+    const next = resizeTermSplitWithKey(termSplitRatio, event.key, termSplit);
+    if (next !== termSplitRatio) { event.preventDefault(); setTermSplitRatio(next); }
+  };
   const isCoarsePointer = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
   const openRowMenu = (event: ReactMouseEvent, side: PaneSide, entry: FileEntry) => {
     event.stopPropagation();
@@ -994,6 +1028,11 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const overlay = terminalOverlay(sshState, sshStatus);
   // Severity of the connection-state segment in the bottom bar; 'idle' stays uncolored.
   const statusTone = sshState === 'attached' || sshState === 'ready' ? 'ok' : sshState === 'connecting' || sshState === 'reconnecting' || sshState === 'trust' ? 'warn' : sshState === 'error' || sshState === 'disconnected' || sshState === 'ended' ? 'danger' : undefined;
+  // The primary terminal stage: kept verbatim for the unsplit layout; when the
+  // workspace is split it grows/shrinks inside .rd-term-split with the secondary pane.
+  const termStage = <div className="rd-terminal-stage" style={termSplit === 'none' ? undefined : { flexGrow: termSplitRatio, flexBasis: 0 }}><div className="rd-terminal-wrap" ref={termEl} />{termScrolledUp && <button type="button" className="rd-term-jump" aria-label="스크롤백 맨 아래로" title="가장 최근 출력으로 이동" onClick={() => termRef.current?.scrollToBottom()}>맨 아래 ↓</button>}{overlay && <div className="rd-term-overlay" data-tone={overlay.tone}><div className="rd-term-overlay-card" role="status" aria-live="polite">{overlay.tone === 'progress' && <span className="rd-term-overlay-spinner" aria-hidden="true" />}<strong>{overlay.title}</strong>{overlay.detail && <span className="rd-term-overlay-detail">{overlay.detail}</span>}{overlay.action && <Button size="sm" onClick={manualReconnect}>{overlay.action}</Button>}</div></div>}</div>;
+  const termStageBody = termSplit === 'none' ? termStage
+    : <div className="rd-term-split" data-split={termSplit} ref={termSplitRef}>{termStage}<div className="rd-term-split-divider" role="separator" aria-label="터미널 분할 비율" aria-orientation={termSplit === 'horizontal' ? 'vertical' : 'horizontal'} tabIndex={0} onPointerDown={startTermSplitDrag} onPointerMove={moveTermSplitDrag} onPointerUp={endTermSplitDrag} onPointerCancel={endTermSplitDrag} onKeyDown={termSplitKey} /><SecondaryTerminalPane host={host} client={client} active={active} fontSize={fontSize} flexGrow={1 - termSplitRatio} onClose={() => setTermSplit('none')} /></div>;
   return <section id={`${tab.id}-panel`} role="tabpanel" className="rd-workspace" aria-label={`${tab.label} 작업 공간`} hidden={!active} data-workspace-id={tab.id}>
     <WorkspaceToolbar
       host={host}
@@ -1021,6 +1060,8 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       onPasteClipboard={() => { void pasteClipboard(); }}
       sshCollapsed={sshCollapsed}
       sftpCollapsed={sftpCollapsed}
+      termSplit={termSplit}
+      onSetTermSplit={(target) => setTermSplit((current) => nextSplitMode(current, target))}
       onToggleSshCollapsed={toggleSshCollapsed}
       onToggleSftpCollapsed={toggleSftpCollapsed}
     />
@@ -1038,7 +1079,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       onPasteClipboard={() => { void pasteClipboard(); }}
     />
     <div className="rd-split" data-mobile-view={mobileView} data-ssh-collapsed={sshCollapsed} data-sftp-collapsed={sftpCollapsed} data-dock={dockMode}>
-      <div id={terminalPanelId} role="tabpanel" className="rd-terminal-pane" aria-label={`${host.name} 터미널`} data-collapsed={sshCollapsed} data-slim={!sshCollapsed}><div className="rd-terminal-title"><span>SSH 터미널</span><span className="rd-pane-title-actions">{sftpCollapsed && dockMode === 'right' && <button className="rd-pane-collapse" aria-expanded={false} aria-label="SFTP 창 펼치기" title="파일 창 펼치기" onClick={toggleSftpCollapsed}>SFTP 펼치기</button>}<button className="rd-pane-collapse" aria-label={`SSH ${sshCollapsed ? '펼치기' : '접기'}`} aria-expanded={!sshCollapsed} onClick={toggleSshCollapsed}>{sshCollapsed ? '펼치기' : '접기'}</button></span></div><div className="rd-terminal-stage"><div className="rd-terminal-wrap" ref={termEl} />{termScrolledUp && <button type="button" className="rd-term-jump" aria-label="스크롤백 맨 아래로" title="가장 최근 출력으로 이동" onClick={() => termRef.current?.scrollToBottom()}>맨 아래 ↓</button>}{overlay && <div className="rd-term-overlay" data-tone={overlay.tone}><div className="rd-term-overlay-card" role="status" aria-live="polite">{overlay.tone === 'progress' && <span className="rd-term-overlay-spinner" aria-hidden="true" />}<strong>{overlay.title}</strong>{overlay.detail && <span className="rd-term-overlay-detail">{overlay.detail}</span>}{overlay.action && <Button size="sm" onClick={manualReconnect}>{overlay.action}</Button>}</div></div>}</div><dl className="rd-term-status" aria-label="서버 정보">{[...terminalStatusSegments(host, { status: sshStatus, sessionId: sessionId || null, latencyMs }), ...(metrics ? metricsSegments(metrics) : [])].map((segment) => <div className="rd-term-status-item" key={segment.label} title={segment.detail ?? segment.label} data-tone={segment.label === '상태' ? statusTone : segment.tone}><dt aria-label={segment.label}>{segment.short}</dt><dd>{segment.value}</dd></div>)}</dl></div>
+      <div id={terminalPanelId} role="tabpanel" className="rd-terminal-pane" aria-label={`${host.name} 터미널`} data-collapsed={sshCollapsed} data-slim={!sshCollapsed}><div className="rd-terminal-title"><span>SSH 터미널</span><span className="rd-pane-title-actions">{sftpCollapsed && dockMode === 'right' && <button className="rd-pane-collapse" aria-expanded={false} aria-label="SFTP 창 펼치기" title="파일 창 펼치기" onClick={toggleSftpCollapsed}>SFTP 펼치기</button>}<button className="rd-pane-collapse" aria-label={`SSH ${sshCollapsed ? '펼치기' : '접기'}`} aria-expanded={!sshCollapsed} onClick={toggleSshCollapsed}>{sshCollapsed ? '펼치기' : '접기'}</button></span></div>{termStageBody}<dl className="rd-term-status" aria-label="서버 정보">{[...terminalStatusSegments(host, { status: sshStatus, sessionId: sessionId || null, latencyMs }), ...(metrics ? metricsSegments(metrics) : [])].map((segment) => <div className="rd-term-status-item" key={segment.label} title={segment.detail ?? segment.label} data-tone={segment.label === '상태' ? statusTone : segment.tone}><dt aria-label={segment.label}>{segment.short}</dt><dd>{segment.value}</dd></div>)}</dl></div>
       {!sftpCollapsed && !sshCollapsed && (dockMode === 'right'
         ? <div className="rd-divider rd-divider--v" role="separator" aria-label="터미널과 SFTP 패널 너비" aria-orientation="vertical" aria-valuemin={MIN_SFTP_WIDTH} aria-valuemax={Math.max(MIN_SFTP_WIDTH, containerWidth)} aria-valuenow={sftpWidth} tabIndex={0} onPointerDown={startDragW} onPointerMove={dragW} onPointerUp={stopDragW} onPointerCancel={stopDragW} onKeyDown={resizeWidthWithKeyboard} />
         : <div className="rd-divider" role="separator" aria-label="SSH와 SFTP 패널 높이" aria-orientation="horizontal" aria-valuemin={MIN_SFTP_HEIGHT} aria-valuemax={MAX_SFTP_HEIGHT} aria-valuenow={sftpHeight} tabIndex={0} onPointerDown={startDrag} onPointerMove={drag} onPointerUp={stopDrag} onPointerCancel={stopDrag} onKeyDown={resizeWithKeyboard} />)}

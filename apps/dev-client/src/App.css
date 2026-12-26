@@ -327,6 +327,7 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-font-controls { display: inline-flex; align-items: center; gap: 2px; }
 .rd-clip-controls { display: inline-flex; align-items: center; gap: 2px; }
 .rd-font-btn { min-height: 32px; min-width: 30px; padding: 0 6px; border-radius: 6px; background: var(--rd-panel-2); color: var(--rd-fg-2); font-size: 11px; text-transform: none; letter-spacing: 0; }
+.rd-font-btn[aria-pressed="true"] { background: var(--rd-selected); color: var(--rd-accent-strong); }
 .rd-font-size { min-width: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 .rd-textview { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .rd-textview-hint { margin: 0; color: var(--rd-muted); font-size: 12px; }
@@ -584,6 +585,24 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-term-overlay-detail { color: var(--rd-muted); font-size: 11px; overflow-wrap: anywhere; }
 .rd-term-overlay-spinner { width: 18px; height: 18px; border: 2px solid var(--rd-border-strong); border-top-color: var(--rd-accent-strong); border-radius: 50%; animation: rd-spin .8s linear infinite; }
 @keyframes rd-spin { to { transform: rotate(1turn); } }
+
+/* ---- Terminal split: primary + secondary SSH terminal side by side or stacked ---- */
+.rd-term-split { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; }
+.rd-term-split[data-split="horizontal"] { flex-direction: row; }
+.rd-term-split[data-split="vertical"] { flex-direction: column; }
+.rd-term-split-divider { flex: 0 0 6px; width: 6px; cursor: col-resize; background: var(--rd-divider); border-inline: 1px solid var(--rd-border); touch-action: none; }
+.rd-term-split-divider:focus-visible { background: var(--rd-accent); }
+@media (hover: hover) {
+  .rd-term-split-divider:hover { background: var(--rd-accent); }
+}
+.rd-term-split[data-split="vertical"] > .rd-term-split-divider { width: 100%; height: 6px; cursor: row-resize; border-inline: 0; border-block: 1px solid var(--rd-border); }
+/* Secondary terminal: compact header + its own terminal wrap below. */
+.rd-term-subpane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--rd-term-bg); }
+.rd-term-subhead { flex: 0 0 26px; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-bottom: 1px solid var(--rd-border); background: var(--rd-panel); color: var(--rd-muted); font-size: 11px; }
+.rd-term-subhead-title { flex: 0 0 auto; color: var(--rd-fg-2); font-weight: 600; }
+.rd-term-subhead-status { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-term-subhead-status[data-tone="error"] { color: var(--rd-danger); }
+.rd-term-subhead .rd-font-btn { flex: 0 0 auto; min-height: 22px; min-width: 0; padding: 0 7px; font-size: 10px; }
 
 /* ---- SVG symbol alignment (icons swapped in for text glyphs) ---- */
 .rd-search > span, .rd-session-tab .close, .rd-host-new-tab, .rd-host-edit, .rd-host-warn, .rd-folder-chevron { display: inline-grid; place-items: center; }
