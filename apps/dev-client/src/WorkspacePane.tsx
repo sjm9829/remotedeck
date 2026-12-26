@@ -50,6 +50,7 @@ import { loadPaneState, savePaneState, type PersistedPane } from './pane-persist
 import { attachHangulComposer, isIosDevice } from './ios-hangul-input.js';
 import { PASTE_IMAGE_DIR, PASTE_IMAGE_MAX_BYTES, bufferText, copyText, imageFilesFrom, isPasteShortcut, parseOsc52, pasteCarriesImage, pasteImageName, readClipboard } from './terminal-clipboard.js';
 import { Dialog } from './Dialog.js';
+import { SnippetPalette } from './SnippetPalette.js';
 
 // Row-2 ids rendered with the larger arrow glyph size (see .rd-mkey--arrow).
 const MOBILE_ARROW_IDS = new Set(['up', 'down', 'left', 'right']);
@@ -80,6 +81,8 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const [sshStatus, setSshStatus] = useState('연결 전');
   // Scrollback search (SearchAddon): toolbar button or Ctrl/Cmd+F opens the row.
   const [searchOpen, setSearchOpen] = useState(false);
+  // Command snippet palette (Ctrl/Cmd+Shift+P): types saved commands into the terminal.
+  const [snippetOpen, setSnippetOpen] = useState(false);
   // 2026-12-05: the '맨 아래' chip — true while the view sits up the scrollback.
   const [termScrolledUp, setTermScrolledUp] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -829,6 +832,31 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); deleteSelection(side); }
     else if (event.key === 'Escape') { setSelOf(side)(clearSelection()); }
   };
+  // A snippet types its command into the SSH terminal; autoRun adds the final Enter.
+  const sendSnippet = (data: string, name: string) => {
+    const socket = wsRef.current;
+    if (socket?.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ type: 'input', data: { data } }));
+    setSnippetOpen(false);
+    requestAnimationFrame(() => termRef.current?.focus());
+    notifyRef.current(`스니펫 · ${name}`);
+  };
+  // Ctrl/Cmd+Shift+P opens the snippet palette from anywhere in the workspace, including inside
+  // the xterm terminal — a capture-phase window listener that swallows the key before the shell sees it.
+  useEffect(() => {
+    if (!active || sshState !== 'attached') return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() !== 'p') return;
+      // Skip while any dialog is open (including the palette itself): Esc and its own buttons close those.
+      if (snippetOpen || pendingTrust || sftpTrust || textView !== null || prompt !== null || confirm !== null || overwriteName !== null || contextMenu !== null || bulkDelete !== null || batchConflicts !== null || editor !== null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setSnippetOpen(true);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [active, sshState, snippetOpen, pendingTrust, sftpTrust, textView, prompt, confirm, overwriteName, contextMenu, bulkDelete, batchConflicts, editor]);
   const closeContextMenu = () => setContextMenu(null);
   useEffect(() => {
     if (!contextMenu) return;
@@ -980,7 +1008,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   // Severity of the connection-state segment in the bottom bar; 'idle' stays uncolored.
   const statusTone = sshState === 'attached' || sshState === 'ready' ? 'ok' : sshState === 'connecting' || sshState === 'reconnecting' || sshState === 'trust' ? 'warn' : sshState === 'error' || sshState === 'disconnected' || sshState === 'ended' ? 'danger' : undefined;
   return <section id={`${tab.id}-panel`} role="tabpanel" className="rd-workspace" aria-label={`${tab.label} 작업 공간`} hidden={!active} data-workspace-id={tab.id}>
-    <div className="rd-workspace-toolbar"><div className="rd-target"><strong>{host.name}</strong><span>{host.username}@{host.hostname}:{host.port}</span></div>{sshState !== 'attached' && <span className={`rd-state rd-state--${sshState}`}>{sshStatus}</span>}{reconnectLabel(sshState) && <Button size="sm" className="rd-reconnect" onClick={manualReconnect}>{reconnectLabel(sshState)}</Button>}<button className="rd-font-btn" title="터미널 내용 검색 (Ctrl+F)" onClick={() => setSearchOpen(true)}>검색</button><span className="rd-clip-controls" role="group" aria-label="터미널 클립보드"><button className="rd-font-btn" title="선택한 내용 복사 · 선택이 없으면 터미널 내용을 글자로 열어 고를 수 있습니다" onClick={copyFromTerminal}>복사</button><button className="rd-font-btn" title="클립보드 붙여넣기 · 이미지는 서버에 올린 뒤 경로를 입력합니다" onClick={() => void pasteClipboard()}>붙여넣기</button></span><span className="rd-font-controls" role="group" aria-label="터미널 글자 크기"><button className="rd-font-btn" aria-label="글자 작게" disabled={fontSize <= FONT_MIN} onClick={() => onFontStep?.(-1)}>A−</button><span className="rd-font-size" aria-live="polite">{fontSize}</span><button className="rd-font-btn" aria-label="글자 크게" disabled={fontSize >= FONT_MAX} onClick={() => onFontStep?.(1)}>A+</button></span><span className="rd-tool-group rd-desk-only">{sftpCollapsed && <button className="rd-font-btn" aria-expanded={false} aria-label="SFTP 펼치기" title="파일 창 펼치기" onClick={toggleSftpCollapsed}>SFTP 펼치기</button>}<button className="rd-font-btn" aria-label={sshCollapsed ? 'SSH 펼치기' : 'SSH 접기'} aria-expanded={!sshCollapsed} title={sshCollapsed ? '터미널 펼치기' : '터미널 접기'} onClick={toggleSshCollapsed}>{sshCollapsed ? 'SSH 펼치기' : 'SSH 접기'}</button></span></div>
+    <div className="rd-workspace-toolbar"><div className="rd-target"><strong>{host.name}</strong><span>{host.username}@{host.hostname}:{host.port}</span></div>{sshState !== 'attached' && <span className={`rd-state rd-state--${sshState}`}>{sshStatus}</span>}{reconnectLabel(sshState) && <Button size="sm" className="rd-reconnect" onClick={manualReconnect}>{reconnectLabel(sshState)}</Button>}<button className="rd-font-btn" title="터미널 내용 검색 (Ctrl+F)" onClick={() => setSearchOpen(true)}>검색</button><button className="rd-font-btn" disabled={sshState !== 'attached'} title="명령어 스니펫 (Ctrl+Shift+P)" onClick={() => setSnippetOpen(true)}>스니펫</button><span className="rd-clip-controls" role="group" aria-label="터미널 클립보드"><button className="rd-font-btn" title="선택한 내용 복사 · 선택이 없으면 터미널 내용을 글자로 열어 고를 수 있습니다" onClick={copyFromTerminal}>복사</button><button className="rd-font-btn" title="클립보드 붙여넣기 · 이미지는 서버에 올린 뒤 경로를 입력합니다" onClick={() => void pasteClipboard()}>붙여넣기</button></span><span className="rd-font-controls" role="group" aria-label="터미널 글자 크기"><button className="rd-font-btn" aria-label="글자 작게" disabled={fontSize <= FONT_MIN} onClick={() => onFontStep?.(-1)}>A−</button><span className="rd-font-size" aria-live="polite">{fontSize}</span><button className="rd-font-btn" aria-label="글자 크게" disabled={fontSize >= FONT_MAX} onClick={() => onFontStep?.(1)}>A+</button></span><span className="rd-tool-group rd-desk-only">{sftpCollapsed && <button className="rd-font-btn" aria-expanded={false} aria-label="SFTP 펼치기" title="파일 창 펼치기" onClick={toggleSftpCollapsed}>SFTP 펼치기</button>}<button className="rd-font-btn" aria-label={sshCollapsed ? 'SSH 펼치기' : 'SSH 접기'} aria-expanded={!sshCollapsed} title={sshCollapsed ? '터미널 펼치기' : '터미널 접기'} onClick={toggleSshCollapsed}>{sshCollapsed ? 'SSH 펼치기' : 'SSH 접기'}</button></span></div>
     {pendingTrust && <div className="rd-trust" role="alert"><strong>SSH 호스트 키를 확인해 주세요.</strong><code>{pendingTrust.fingerprint}</code><Button variant="primary" size="sm" onClick={() => void approveTrust()}>신뢰하고 기존 세션 연결</Button></div>}
     {searchOpen && <div className="rd-term-search" role="search"><label className="rd-search app-search"><span aria-hidden="true"><IconSearch size={14} /></span><input ref={searchInputRef} type="search" aria-label="터미널 내용 검색" placeholder="터미널 내용 검색" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); findInTerminal(event.shiftKey ? 'previous' : 'next'); } else if (event.key === 'Escape') { event.preventDefault(); closeSearch(); } }} /></label><button type="button" className="rd-font-btn rd-search-opt" aria-pressed={searchCaseSensitive} aria-label="대소문자 구분" title="대소문자 구분" onClick={() => setSearchCaseSensitive((v) => !v)}>Aa</button><button type="button" className="rd-font-btn rd-search-opt" aria-pressed={searchRegex} aria-label="정규식 검색" title="정규식 검색" onClick={() => setSearchRegex((v) => !v)}>.*</button><button className="rd-font-btn" aria-label="이전 일치" onClick={() => findInTerminal('previous')}>이전</button><button className="rd-font-btn" aria-label="다음 일치" onClick={() => findInTerminal('next')}>다음</button>{searchQuery.trim() !== '' && searchResult && <span className="rd-term-search-count" aria-live="polite">{searchResult.count > 0 ? `${searchResult.index + 1}/${searchResult.count}` : '0건'}</span>}<button className="rd-font-btn" aria-label="검색 닫기" onClick={closeSearch}>닫기</button></div>}
     <div className="rd-mobile-segments" role="tablist" aria-label={`${host.name} 작업 보기`} data-glass-host onKeyDown={segmentKeyDown}><GlassLens value={mobileView} /><button id={`${tab.id}-terminal-tab`} role="tab" aria-selected={mobileView === 'terminal'} aria-controls={terminalPanelId} tabIndex={mobileView === 'terminal' ? 0 : -1} onClick={() => { setCollapsedPanes(EXPANDED_PANES); setMobileView('terminal'); }}>{mobileView === 'terminal' && <span data-glass-highlight aria-hidden="true" />}<span>터미널</span></button><button id={`${tab.id}-files-tab`} role="tab" aria-selected={mobileView === 'files'} aria-controls={filesPanelId} tabIndex={mobileView === 'files' ? 0 : -1} onClick={() => { setCollapsedPanes(EXPANDED_PANES); setMobileView('files'); }}>{mobileView === 'files' && <span data-glass-highlight aria-hidden="true" />}<span>파일</span></button></div>
@@ -1015,6 +1043,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     {overwriteName && <Dialog light small label="덮어쓰기 확인" onCancel={() => { uploadFlow.cancel(); setOverwriteName(null); }}><p><strong>{overwriteName}</strong> 파일을 덮어쓸까요?</p><div className="rd-modal-actions"><Button  onClick={() => { uploadFlow.cancel(); setOverwriteName(null); }}>취소</Button><Button variant="danger" onClick={() => { setOverwriteName(null); void uploadFlow.confirm(); }}>덮어쓰기</Button></div></Dialog>}
     {contextMenu && (() => { const target = entryOf(contextMenu.side, contextMenu.name); if (!target) return null; const sel = selOf(contextMenu.side); const items = contextMenuItems({ entry: { name: target.name, type: target.type }, selectionCount: Math.max(1, sel.selected.size), dual }); return <div className="rd-context-menu" role="menu" style={{ left: Math.max(8, Math.min(contextMenu.x, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 184)), top: Math.max(8, Math.min(contextMenu.y, (typeof window !== 'undefined' ? window.innerHeight : 800) - 8 - items.length * 32)) }}>{items.map((item) => <button role="menuitem" key={item.id} className={item.danger ? 'danger' : ''} onClick={() => runContextAction(item.id)}>{item.label}</button>)}</div>; })()}
     {bulkDelete && <Dialog light small label="삭제 확인" onCancel={() => setBulkDelete(null)}><p><strong>{bulkDelete.items.length}개</strong> 항목을 삭제할까요? {bulkDelete.items.some((item) => item.kind === 'dir') && '빈 폴더는 비어 있어야 삭제할 수 있습니다.'}</p><div className="rd-modal-actions"><Button  onClick={() => setBulkDelete(null)}>취소</Button><Button variant="danger" onClick={() => void confirmBulkDelete()}>삭제</Button></div></Dialog>}
+    {snippetOpen && <SnippetPalette onRun={sendSnippet} onClose={() => { setSnippetOpen(false); requestAnimationFrame(() => termRef.current?.focus()); }} />}
     {toast && <div className="rd-toast" role="status" aria-live="polite">{toast}</div>}
     {editor && <SftpEditorModal filePath={editor.fullPath} fileName={editor.name} initialContent={editor.content} loading={editor.loading} saving={editor.saving} error={editor.error} onSave={saveEditor} onClose={() => setEditor(null)} />}
     {batchConflicts && <Dialog light small label="덮어쓰기 확인" onCancel={() => { batchUpload.cancel(); setBatchConflicts(null); }}><p>이미 존재하는 파일 <strong>{batchConflicts.length}개</strong>를 덮어쓸까요?</p><ul className="rd-conflict-list">{batchConflicts.map((name) => <li key={name}>{name}</li>)}</ul><div className="rd-modal-actions"><Button  onClick={() => { batchUpload.cancel(); setBatchConflicts(null); }}>그만두기</Button><Button variant="danger" onClick={() => { setBatchConflicts(null); void batchUpload.confirmAll(); }}>덮어쓰기</Button></div></Dialog>}

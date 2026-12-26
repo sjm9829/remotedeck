@@ -552,6 +552,23 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-quick-empty { display: grid; justify-items: center; gap: 10px; padding: 26px 12px; color: var(--rd-muted); font-size: 12px; text-align: center; }
 .rd-quick-hint { flex: 0 0 auto; padding: 8px 12px; border-top: 1px solid var(--rd-border); color: var(--rd-faint); font-size: 11px; }
 .rd-quick-kbd { padding: 1px 6px; border: 1px solid var(--rd-border-strong); border-radius: 5px; background: var(--rd-panel-2); color: var(--rd-fg-2); font-family: inherit; font-size: 10px; line-height: 1.6; }
+/* Command snippet palette: reuses the quick-connect shell (.rd-quick-*) with two-line rows. */
+.rd-snippet-box { width: min(660px, 100%); }
+.rd-root .rd-snippet-new { flex: 0 0 auto; }
+.rd-snippet-row { flex-direction: column; align-items: stretch; gap: 3px; }
+.rd-snippet-top { display: flex; align-items: center; gap: 6px; }
+.rd-snippet-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-fg-strong); font-weight: 600; }
+.rd-snippet-mode { flex: 0 0 auto; padding: 1px 7px; border: 1px solid var(--rd-border-strong); border-radius: 999px; color: var(--rd-muted); font-size: 10px; line-height: 1.5; }
+.rd-snippet-mode--autorun { border-color: transparent; background: var(--rd-selected); color: var(--rd-fg-2); }
+.rd-snippet-actions { display: flex; flex: 0 0 auto; gap: 2px; margin-left: auto; }
+.rd-snippet-cmd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-muted); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.rd-snippet-form { display: grid; gap: 9px; padding: 10px 12px; border-bottom: 1px solid var(--rd-border); }
+.rd-snippet-form label { display: grid; gap: 4px; color: var(--rd-fg-2); font-size: 12px; }
+.rd-snippet-form .rd-snippet-autorun { display: flex; align-items: center; gap: 6px; }
+.rd-snippet-form input:not([type="checkbox"]), .rd-snippet-form textarea { border: 1px solid var(--rd-border-strong); border-radius: 8px; padding: 6px 9px; background: var(--rd-panel-2); color: var(--rd-fg); font-family: inherit; font-size: 13px; }
+.rd-snippet-form textarea { resize: vertical; min-height: 58px; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.rd-snippet-error { margin: 0; color: var(--rd-danger); font-size: 12px; }
+.rd-snippet-form-actions { display: flex; justify-content: flex-end; gap: 7px; }
 
 /* ---- Terminal connection overlay: translucent scrim + centered card over the
    terminal. The scrim lets clicks through (terminal selection stays possible),
