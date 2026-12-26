@@ -37,6 +37,7 @@ export interface SecondaryTerminalPaneProps {
   onActivity: () => void;
   onChangeHost: (hostId: string) => void;
   onRegisterSender: (sender: ((data: string) => boolean) | null) => void;
+  onSessionIdChange?: (sessionId: string) => void;
   onSplit: (dir: SplitDirection) => void;
   onToggleZoom: () => void;
   onClose: () => void;
@@ -61,6 +62,7 @@ export function SecondaryTerminalPane({
   onActivity,
   onChangeHost,
   onRegisterSender,
+  onSessionIdChange,
   onSplit,
   onToggleZoom,
   onClose,
@@ -75,6 +77,12 @@ export function SecondaryTerminalPane({
   focusedRef.current = focused;
   const onActivityRef = useRef(onActivity);
   onActivityRef.current = onActivity;
+  const onSessionIdChangeRef = useRef(onSessionIdChange);
+  onSessionIdChangeRef.current = onSessionIdChange;
+  const setTrackedSessionId = (nextId: string) => {
+    sessionIdRef.current = nextId;
+    onSessionIdChangeRef.current?.(nextId);
+  };
   const hostIdRef = useRef(host.id);
   const [status, setStatus] = useState('연결 중…');
   const [failed, setFailed] = useState(false);
@@ -86,14 +94,14 @@ export function SecondaryTerminalPane({
     setStatus('연결 중…');
     try {
       const previous = sessionIdRef.current;
-      if (previous) { closeRemoteSessionOnce(previous, closedSessionIdsRef.current, (id) => client.closeSession(id)); sessionIdRef.current = ''; }
+      if (previous) { closeRemoteSessionOnce(previous, closedSessionIdsRef.current, (id) => client.closeSession(id)); setTrackedSessionId(''); }
       const created = await client.createSession({ hostId: targetHostId });
-      sessionIdRef.current = created.id;
+      setTrackedSessionId(created.id);
       if (created.requiresTrust) {
         setFailed(true);
         setStatus('먼저 주 터미널에서 호스트 키를 신뢰해 주세요');
         closeRemoteSessionOnce(created.id, closedSessionIdsRef.current, (id) => client.closeSession(id));
-        sessionIdRef.current = '';
+        setTrackedSessionId('');
         return;
       }
       const ticket = await client.wsTicket(created.id, 'writer');
@@ -109,13 +117,13 @@ export function SecondaryTerminalPane({
           } else if (message.type === 'scrollback') {
             termRef.current?.write(message.data.data);
           }
-          if (message.type === 'status' && isTerminalSessionState(message.data.status)) { setFailed(false); setStatus('종료됨'); sessionIdRef.current = ''; }
+          if (message.type === 'status' && isTerminalSessionState(message.data.status)) { setFailed(false); setStatus('종료됨'); setTrackedSessionId(''); }
         } catch { /* ignore */ }
       };
       socket.onclose = (event) => {
         if (wsRef.current !== socket) return;
         wsRef.current = null;
-        if (classifyClose(event.code, event.reason) === 'session-gone') { setFailed(false); setStatus('종료됨'); sessionIdRef.current = ''; }
+        if (classifyClose(event.code, event.reason) === 'session-gone') { setFailed(false); setStatus('종료됨'); setTrackedSessionId(''); }
         else { setFailed(true); setStatus('연결이 끊겼습니다'); }
       };
     } catch (error) {
@@ -125,7 +133,10 @@ export function SecondaryTerminalPane({
     }
   };
 
-  useEffect(() => createSshUnmountCleanup(client, () => sessionIdRef.current, () => closeSocketRef(wsRef), closedSessionIdsRef.current), [client]);
+  useEffect(() => {
+    const cleanup = createSshUnmountCleanup(client, () => sessionIdRef.current, () => closeSocketRef(wsRef), closedSessionIdsRef.current);
+    return () => { onSessionIdChangeRef.current?.(''); cleanup(); };
+  }, [client]);
 
   const onRegisterSenderRef = useRef(onRegisterSender);
   onRegisterSenderRef.current = onRegisterSender;

@@ -52,6 +52,16 @@ const DEFAULT_SCROLLBACK_BYTES = 256 * 1024;
 export const OUTPUT_BATCH_MS = 8;
 export const OUTPUT_BATCH_MAX_CHARS = 64 * 1024;
 
+// ANSI escape stripping for plain-text tail reads (Pane Link readTail).
+// CSI sequences (colors, cursor moves), OSC sequences (titles, links) and
+// remaining single-char escape forms are removed; CRLF is normalized to LF.
+const ANSI_CSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+const ANSI_OSC_RE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+const ANSI_CHAR_RE = /\x1b[@-Z\\-_]/g;
+function stripAnsiEscapes(text: string): string {
+  return text.replace(ANSI_OSC_RE, '').replace(ANSI_CSI_RE, '').replace(ANSI_CHAR_RE, '').replace(/\r\n/g, '\n');
+}
+
 export class SessionManager extends EventEmitter {
   private runtimes = new Map<string, Runtime>();
   private scrollbackBytes: number;
@@ -298,6 +308,40 @@ export class SessionManager extends EventEmitter {
     rt.attachments.clear(); rt.viewers.clear();
     rt.writerId = null;
     this.setState(rt, 'closed');
+  }
+
+  // ── inter-pane agent access (Pane Link) ────────────────────────────────────
+
+  /**
+   * Read the tail of a session's scrollback WITHOUT claiming the writer lease
+   * (used by inter-pane agent communication). ANSI escape sequences are stripped
+   * and CRLF is normalized so agents read plain text; pass stripAnsi: false to
+   * keep the raw buffer content.
+   */
+  readTail(sessionId: string, opts?: { lines?: number; stripAnsi?: boolean }): string {
+    const rt = this.runtimes.get(sessionId);
+    if (!rt) { const e = new Error('session_not_found'); (e as any).code = 'not_found'; throw e; }
+    let text = rt.buffer.toString();
+    if (opts?.stripAnsi !== false) text = stripAnsiEscapes(text);
+    let lines = Math.trunc(opts?.lines ?? 80);
+    if (!Number.isFinite(lines)) lines = 80;
+    lines = Math.min(500, Math.max(1, lines));
+    if (!text) return '';
+    return text.split('\n').slice(-lines).join('\n');
+  }
+
+  /**
+   * Write to a session's PTY without an attachment or writer lease (agent panes,
+   * manual pty injection). Rejected when no shell is attached or the session is
+   * already closing/closed/failed.
+   */
+  injectInput(sessionId: string, data: string): void {
+    const rt = this.runtimes.get(sessionId);
+    if (!rt) { const e = new Error('session_not_found'); (e as any).code = 'not_found'; throw e; }
+    if (!rt.shell || rt.state === 'closed' || rt.state === 'failed' || rt.state === 'closing') {
+      const e = new Error('shell not writable in this state'); (e as any).code = 'invalid_state'; throw e;
+    }
+    rt.shell.write(data);
   }
 
   // --- internal -----------------------------------------------------------

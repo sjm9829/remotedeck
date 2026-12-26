@@ -138,3 +138,62 @@ export interface HostMetrics {
   disks: HostDiskUsage[];
   sampledAt: string;
 }
+
+// ── Inter-pane agent communication (Pane Link) ──────────────────────────────
+
+/** Permission of one link edge between two panes in a group. */
+export type PaneLinkPermission = 'read' | 'send' | 'bidirectional';
+
+/** Liveness status an agent pane reports about itself. */
+export type PaneAgentStatus = 'active' | 'idle' | 'waiting' | 'done';
+
+/** One member (pane/session) of a link group. */
+export interface PaneLinkMember {
+  sessionId: string;
+  alias: string;
+  role: string;
+  status: PaneAgentStatus;
+  note: string;
+  updatedAt: string;
+}
+
+/** One directed permission edge between two member sessions. */
+export interface PaneLinkEdge {
+  fromSessionId: string;
+  toSessionId: string;
+  permission: PaneLinkPermission;
+}
+
+/** One message delivered through the link mailbox. */
+export interface PaneLinkMessage {
+  id: string;
+  groupId: string;
+  fromSessionId: string;
+  fromAlias: string;
+  toSessionId: string;
+  toAlias: string;
+  body: string;
+  kind: 'message' | 'task' | 'reply' | 'pty';
+  createdAt: string;
+}
+
+/** Full server-side view of a link group (management API). */
+export interface PaneLinkGroupSnapshot {
+  groupId: string;
+  paused: boolean;
+  members: PaneLinkMember[];
+  edges: PaneLinkEdge[];
+  recentMessages: PaneLinkMessage[];
+}
+
+/** How one pane (the caller) sees a peer pane. */
+export interface PaneLinkPeerView {
+  sessionId: string;
+  alias: string;
+  role: string;
+  status: PaneAgentStatus;
+  note: string;
+  canRead: boolean;
+  canSend: boolean;
+  updatedAt: string;
+}

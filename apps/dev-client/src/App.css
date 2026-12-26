@@ -498,6 +498,31 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-preset-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 5px; }
 .rd-preset-empty { margin: 0; color: var(--rd-muted); font-size: 12px; }
 
+/* Inter-pane agent link modal (Phase 1). */
+.rd-link-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.rd-link-head .rd-preset-title { margin: 0; }
+.rd-link-head-actions { display: flex; align-items: center; gap: 6px; }
+.rd-link-section { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rd-border); }
+.rd-link-subtitle { margin: 0 0 8px; color: var(--rd-fg-2); font-size: 12px; font-weight: 600; }
+.rd-link-member { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--rd-border); border-radius: 8px; background: var(--rd-panel-2); }
+.rd-link-member-host { flex: 0 0 auto; font-size: 11px; font-weight: 600; color: var(--rd-fg-strong); min-width: 72px; }
+.rd-link-input-alias { flex: 1 1 90px; min-width: 72px; }
+.rd-link-input-role { flex: 1 1 90px; min-width: 72px; }
+.rd-link-status { font-size: 10px; padding: 2px 6px; border-radius: 999px; background: var(--rd-panel); color: var(--rd-muted); border: 1px solid var(--rd-border); }
+.rd-link-status[data-status="active"] { color: var(--rd-ok); }
+.rd-link-status[data-status="waiting"] { color: var(--rd-warn); }
+.rd-link-edge-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.rd-link-edge-form select { min-width: 90px; }
+.rd-link-edge-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.rd-link-edge-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border: 1px solid var(--rd-border); border-radius: 6px; font-size: 12px; color: var(--rd-fg-2); }
+.rd-link-textarea { width: 100%; min-height: 64px; margin-bottom: 6px; font-family: var(--rd-mono, monospace); font-size: 12px; }
+.rd-link-send-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rd-link-check { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--rd-fg-2); }
+.rd-link-log { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; max-height: 140px; overflow: auto; }
+.rd-link-log-item { display: flex; flex-direction: column; gap: 2px; padding: 5px 8px; border-radius: 6px; background: var(--rd-panel-2); font-size: 11px; }
+.rd-link-log-route { color: var(--rd-muted); font-weight: 600; }
+.rd-link-log-body { color: var(--rd-fg-strong); white-space: pre-wrap; word-break: break-word; }
+
 /* Glass fallbacks (2026-12-20): without backdrop-filter, and under
    prefers-reduced-transparency, the glass chrome, inputs, modals and context
    menu fall back to solid token surfaces instead of translucency. */
