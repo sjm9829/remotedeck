@@ -55,3 +55,19 @@ export function parentSftpPath(path: string): string {
   parts.pop();
   return parts.join('/');
 }
+
+/** SFTP-root-relative guesses of the user's home directory; Linux first, macOS second, root is special. */
+export function homePathCandidates(username: string): string[] {
+  const user = username.trim();
+  if (user === '' || user.includes('/') || user.includes('..')) return [];
+  if (user === 'root') return ['root'];
+  return [`home/${user}`, `Users/${user}`];
+}
+
+/** Expands `~` and `~/sub` against the cached home path; anything else passes through unchanged. */
+export function expandTildePath(input: string, homePath: string): string {
+  const trimmed = input.trim();
+  if (trimmed === '~') return homePath;
+  if (trimmed.startsWith('~/')) return homePath === '' ? '' : `${homePath}/${trimmed.slice(2)}`;
+  return trimmed;
+}

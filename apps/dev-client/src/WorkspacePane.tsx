@@ -26,10 +26,10 @@ import { DEFAULT_SFTP_HEIGHT, MAX_SFTP_HEIGHT, MIN_SFTP_HEIGHT, clampSftpHeight,
 import { describeError } from './error-text.js';
 import { MOBILE_KEY_ROWS, REPEAT_DELAY_MS, REPEAT_INTERVAL_MS, EMPTY_MODIFIER_BAR, afterModifierUse, buttonPress, resolveKeyboardKey, tapModifier, type ModifierBar, type MobileKey } from './mobile-keys.js';
 import { createKeyRepeat, type KeyRepeatController } from './key-repeat.js';
-import { cdCommandForSftpPath, joinSftpPath, normalizeSftpPath, parentSftpPath, sftpBreadcrumbs } from './sftp-path.js';
+import { cdCommandForSftpPath, expandTildePath, homePathCandidates, joinSftpPath, normalizeSftpPath, parentSftpPath, sftpBreadcrumbs } from './sftp-path.js';
 import { filterEntries, formatMtime, formatSize, listingSummary, sortEntries, summarizeSelection, type SortKey, type SortDir } from './sftp-list.js';
 import { DEFAULT_SFTP_WIDTH, MIN_SFTP_WIDTH, canDockRight, clampSftpWidth, effectiveDock, initialDock, resizeSftpWidthWithKey } from './dock-layout.js';
-import { IconChevronDown, IconClose, IconColumns, IconDockBottom, IconDockLeft, IconEdit, IconEye, IconEyeOff, IconFile, IconFolder, IconFolderPlus, IconMore, IconRefresh, IconSearch, IconTerminal, IconUp, IconUpload } from './icons.js';
+import { IconChevronDown, IconClose, IconColumns, IconDockBottom, IconDockLeft, IconEdit, IconEye, IconEyeOff, IconFile, IconFolder, IconFolderPlus, IconHome, IconMore, IconRefresh, IconSearch, IconTerminal, IconUp, IconUpload } from './icons.js';
 import { RECONNECT_LABELS, terminalOverlay, type SshUiState } from './terminal-overlay.js';
 import { DEFAULT_SPLIT, clampSplit, otherSide, planBulkMove, planMove, resizeSplitWithKey, type PaneSide } from './dual-pane.js';
 import { createSftpUnmountCleanup } from './sftp-cleanup.js';
@@ -262,6 +262,8 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const sftpIdRef = useRef('');
   const closedSftpSessionIdsRef = useRef(new Set<string>());
   const sftpPathRef = useRef('');
+  // First successful home candidate for this host (resolveAndLoadHome); goHome and ~ reuse it.
+  const homePathRef = useRef('');
   const sftpFilesRef = useRef<FileEntry[]>([]);
   const workspaceStartedRef = useRef(false);
   const workspaceStartRef = useRef<() => Promise<void>>(async () => undefined);
@@ -291,15 +293,23 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   useEffect(() => () => { heartbeat.stop(); if (retryTimerRef.current !== null) { window.clearTimeout(retryTimerRef.current); retryTimerRef.current = null; } }, [heartbeat]);
   useEffect(() => createSftpUnmountCleanup(client, () => sftpIdRef.current, closedSftpSessionIdsRef.current), [client]);
   const loadSide = useCallback(async (side: PaneSide, id: string, path: string) => { const result = await client.sftpList(id, path); if (!mountedRef.current) return; if (side === 'a') { setSftpFiles(result.files); setSftpPath(result.path); setSftpStatus(result.path || '/'); } else { setBFiles(result.files); setBPath(result.path); } }, [client]);
-  /** First listing of a new SFTP session: back to the saved folders, home if they are gone. */
+  /** Try each home guess in order, remember the first that lists, and fall back to the root. */
+  const resolveAndLoadHome = useCallback(async (side: PaneSide, id: string) => {
+    for (const candidate of homePathCandidates(host.username)) {
+      try { await loadSide(side, id, candidate); if (!mountedRef.current) return; homePathRef.current = candidate; return; }
+      catch { /* try the next candidate */ }
+    }
+    if (mountedRef.current) await loadSide(side, id, '');
+  }, [host.username, loadSide]);
+  /** First listing of a new SFTP session: back to the saved folder, or start in the home directory. */
   const loadInitialFiles = useCallback(async (id: string) => {
     const saved = savedPaneRef.current ?? {};
-    await (saved.path ? loadSide('a', id, saved.path).catch(() => loadSide('a', id, '')) : loadSide('a', id, ''));
+    await (saved.path ? loadSide('a', id, saved.path).catch(() => resolveAndLoadHome('a', id)) : resolveAndLoadHome('a', id));
     if (saved.dual && mountedRef.current) {
       const fallback = sftpPathRef.current;
       await (saved.bPath ? loadSide('b', id, saved.bPath).catch(() => loadSide('b', id, fallback)) : loadSide('b', id, fallback));
     }
-  }, [loadSide]);
+  }, [loadSide, resolveAndLoadHome]);
   // The server idle-closes SFTP sessions, and restart recovery can leave an old id
   // unusable while the SSH terminal stays attached. Reopen one session and retry a
   // gone operation once, so the file pane heals instead of showing a 409 error.
@@ -713,6 +723,12 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const approveSftpTrust = async () => { if (!sftpTrust) return; setSftpBusy(true); setSftpError(''); try { await client.trustSftpSession(sftpTrust.id); sftpIdRef.current = sftpTrust.id; if (!mountedRef.current) { closeRemoteSessionOnce(sftpTrust.id, closedSftpSessionIdsRef.current, (id) => client.closeSftpSession(id)); return; } setSftpId(sftpTrust.id); setSftpTrust(null); await loadInitialFiles(sftpTrust.id); } catch (error) { if (mountedRef.current) setSftpError(describeError(error)); } finally { if (mountedRef.current) setSftpBusy(false); } };
   const runSftp = async (action: (id: string) => Promise<void>) => { setSftpBusy(true); setSftpError(''); try { await runSftpAction(action); } catch (error) { setSftpError(describeError(error)); } finally { setSftpBusy(false); } };
   const navigate = (side: PaneSide, path: string) => { setFileFilters((current) => ({ ...current, [side]: '' })); if (sftpId) void runSftp((id) => loadSide(side, id, path)); };
+  // Jump to the user's home directory: the cached guess, or resolve it live (and reset the filter).
+  const goHome = (side: PaneSide) => {
+    if (homePathRef.current) { navigate(side, homePathRef.current); return; }
+    setFileFilters((current) => ({ ...current, [side]: '' }));
+    void runSftp((id) => resolveAndLoadHome(side, id));
+  };
   // Types `cd '<path>'` into the SSH terminal so it follows the file pane's folder.
   const sendCdToTerminal = (sftpDir: string) => {
     const socket = wsRef.current;
@@ -907,8 +923,10 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       setPathDrafts((current) => ({ ...current, [side]: null }));
       const trimmed = raw.trim();
       if (!sftpId || trimmed === '' || trimmed === displayPath) return;
+      // `~` and `~/sub` are typed against the user's home directory (cached guess, else the first candidate).
+      const expanded = expandTildePath(trimmed, homePathRef.current || homePathCandidates(host.username)[0] || '');
       let target: string;
-      try { target = normalizeSftpPath(trimmed.replace(/^\/+/, '')); }
+      try { target = normalizeSftpPath(expanded.replace(/^\/+/, '')); }
       catch (error) { setSftpError(describeError(error)); return; }
       if (target !== path) navigate(side, target);
     };
@@ -919,6 +937,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     return <>
       <div className="rd-path-row">
         <Button iconOnly variant="ghost" size="sm" className="rd-tool" disabled={!path || sftpBusy} onClick={() => goto(parentSftpPath(path))} aria-label="상위 폴더" title="상위 폴더"><IconUp /></Button>
+        <Button iconOnly variant="ghost" size="sm" className="rd-tool" disabled={!sftpId || sftpBusy} onClick={() => void goHome(side)} aria-label="홈 폴더로 이동" title="홈 폴더로 이동 (~)"><IconHome size={14} /></Button>
         {pathDraft === null
           ? <>
             <nav className="rd-breadcrumbs" aria-label="SFTP 경로" onClick={(event) => { if (event.target === event.currentTarget) startPathEdit(); }}>
