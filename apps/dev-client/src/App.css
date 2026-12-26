@@ -331,6 +331,14 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-clip-controls { display: inline-flex; align-items: center; gap: 2px; }
 .rd-font-btn { min-height: 32px; min-width: 30px; padding: 0 6px; border-radius: 6px; background: var(--rd-panel-2); color: var(--rd-fg-2); font-size: 11px; text-transform: none; letter-spacing: 0; }
 .rd-font-btn[aria-pressed="true"] { background: var(--rd-selected); color: var(--rd-accent-strong); }
+.rd-workspace-toolbar .rd-tb-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--rd-fg-2); box-shadow: none; }
+@media (hover: hover) {
+  .rd-workspace-toolbar .rd-tb-icon:hover:not(:disabled) { background: var(--rd-hover); color: var(--rd-fg-strong); }
+}
+.rd-workspace-toolbar .rd-tb-icon[aria-pressed="true"] { background: var(--rd-selected); color: var(--rd-accent-strong); }
+.rd-workspace-toolbar .rd-tb-font-step { width: 24px; min-width: 24px; font-size: 14px; font-weight: 500; }
+.rd-tb-sep { width: 1px; height: 16px; flex: 0 0 1px; background: var(--rd-border); margin: 0 2px; }
+.rd-tb-badge { position: absolute; top: 2px; right: 2px; min-width: 13px; height: 13px; padding: 0 3px; border-radius: 999px; background: var(--rd-accent); color: #fff; font-size: 9px; font-weight: 700; line-height: 13px; text-align: center; }
 .rd-font-size { min-width: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 .rd-textview { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .rd-textview-hint { margin: 0; color: var(--rd-muted); font-size: 12px; }
