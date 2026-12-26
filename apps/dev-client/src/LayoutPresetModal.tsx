@@ -50,7 +50,10 @@ export function LayoutPresetModal({ open, currentTree, hosts, presets, onApplyBu
     setError('');
   };
   return <Dialog light small label="레이아웃 프리셋" onCancel={onClose}>
-    <h2 className="rd-preset-title">레이아웃 프리셋</h2>
+    <div className="rd-link-head">
+      <h2 className="rd-preset-title">레이아웃 프리셋</h2>
+      <Button iconOnly size="sm" variant="ghost" aria-label="닫기" title="닫기 (Esc)" onClick={onClose}><IconClose size={14} /></Button>
+    </div>
     <div className="rd-preset-builtins" role="group" aria-label="기본 프리셋">
       {BUILT_INS.map(({ preset, label }) => <Button key={preset} size="sm" onClick={() => onApplyBuiltIn(preset)}>{label}</Button>)}
     </div>

@@ -35,5 +35,5 @@ export function trapTabWithin(event: KeyboardEvent<HTMLElement>) {
 
 export function Dialog({ label, onCancel, children, small = false, light = false }: { label: string; onCancel: () => void; children: ReactNode; small?: boolean; light?: boolean }) {
   const ref = useDialogFocus(onCancel);
-  return <div ref={ref} className="rd-modal" role="dialog" aria-modal="true" aria-label={label}><div className={`rd-modal-box ${small ? 'small' : ''}${light ? ' light' : ''}`}>{children}</div></div>;
+  return <div ref={ref} className="rd-modal" role="dialog" aria-modal="true" aria-label={label} onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}><div className={`rd-modal-box ${small ? 'small' : ''}${light ? ' light' : ''}`}>{children}</div></div>;
 }

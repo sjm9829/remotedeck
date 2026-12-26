@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import type { PaneLinkGroupSnapshot, PaneLinkPermission } from '@remotedeck/types';
 import { Dialog } from './Dialog.js';
 import { Button } from './vendor/jmlab-ui/react/Button.js';
+import { IconClose } from './icons.js';
 import { defaultPaneAlias, edgePermissionBetween, type PaneLinkSlot } from './pane-link-ui.js';
 
 export interface PaneLinkModalProps {
@@ -117,6 +118,7 @@ export function PaneLinkModal({
           {paused ? '일시정지됨 · 재개' : '통신 일시정지'}
         </Button>
         <Button size="sm" variant="ghost" disabled={loading || busy} onClick={onRefresh}>새로고침</Button>
+        <Button iconOnly size="sm" variant="ghost" aria-label="닫기" title="닫기 (Esc)" onClick={onClose}><IconClose size={14} /></Button>
       </div>
     </div>
     {error && <p className="rd-preset-error" role="alert">{error}</p>}
