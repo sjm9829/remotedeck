@@ -1,5 +1,6 @@
 import { terminalTheme } from './theme.js';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent as ReactDragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
@@ -31,7 +32,8 @@ import { DEFAULT_SFTP_WIDTH, MIN_SFTP_WIDTH, canDockRight, clampSftpWidth, effec
 import { IconClose } from './icons.js';
 import { RECONNECT_LABELS, terminalOverlay, type SshUiState } from './terminal-overlay.js';
 import { DEFAULT_SPLIT, clampSplit, otherSide, planBulkMove, planMove, resizeSplitWithKey, type PaneSide } from './dual-pane.js';
-import { DEFAULT_TERM_SPLIT_RATIO, clampTermSplitRatio, nextSplitMode, resizeTermSplitWithKey, type TerminalSplitMode } from './terminal-split.js';
+import { MAX_TERMINAL_PANES, PRIMARY_PANE_ID, closePane, collectLeaves, createSinglePaneTree, findAdjacentPane, setSplitRatio, splitPane, type FocusDirection, type PaneNode, type SplitDirection } from './pane-tree.js';
+import { TerminalSplitTree } from './TerminalSplitTree.js';
 import { SecondaryTerminalPane } from './SecondaryTerminalPane.js';
 import { createSftpUnmountCleanup } from './sftp-cleanup.js';
 import { runWithSftpRecovery } from './sftp-session-recovery.js';
@@ -233,11 +235,73 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const bFilesRef = useRef<FileEntry[]>([]);
   const duoRef = useRef<HTMLDivElement | null>(null);
   const dragSplitRef = useRef<{ pointerId: number; startX: number; rectWidth: number; startSplit: number } | null>(null);
-  // Terminal split (주 터미널 + 보조 터미널): mode + drag/keyboard adjustable ratio.
-  const [termSplit, setTermSplit] = useState<TerminalSplitMode>('none');
-  const [termSplitRatio, setTermSplitRatio] = useState(DEFAULT_TERM_SPLIT_RATIO);
-  const termSplitRef = useRef<HTMLDivElement | null>(null);
-  const dragTermRef = useRef<{ pointerId: number; start: number; span: number; startRatio: number } | null>(null);
+  // N-pane terminal BSP tree: stable portal hosts keep every xterm instance mounted
+  // across splits, closes, and zoom toggles so sessions never flicker or drop.
+  const [paneTree, setPaneTree] = useState<PaneNode>(() => createSinglePaneTree(host.id));
+  const [focusedPaneId, setFocusedPaneId] = useState<string>(PRIMARY_PANE_ID);
+  const [zoomedPaneId, setZoomedPaneId] = useState<string | null>(null);
+  const [focusSignal, setFocusSignal] = useState(0);
+  const [resizeSignal, setResizeSignal] = useState(0);
+  const paneSeqRef = useRef(1);
+  const hostDivsRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const parkingRef = useRef<HTMLDivElement | null>(null);
+  const leaves = useMemo(() => collectLeaves(paneTree), [paneTree]);
+  const paneCount = leaves.length;
+  const canSplitMore = paneCount < MAX_TERMINAL_PANES;
+  const getHostDiv = useCallback((paneId: string): HTMLDivElement | null => {
+    if (typeof document === 'undefined') return null;
+    let el = hostDivsRef.current.get(paneId);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'rd-pane-host';
+      hostDivsRef.current.set(paneId, el);
+    }
+    return el;
+  }, []);
+  const attachSlot = useCallback((paneId: string, slotEl: HTMLDivElement | null) => {
+    const hostDiv = getHostDiv(paneId);
+    if (!hostDiv) return;
+    if (slotEl) {
+      if (hostDiv.parentElement !== slotEl) slotEl.appendChild(hostDiv);
+    } else if (parkingRef.current && hostDiv.parentElement !== parkingRef.current) {
+      parkingRef.current.appendChild(hostDiv);
+    }
+  }, [getHostDiv]);
+  const splitTargetPane = useCallback((targetPaneId: string, dir: SplitDirection) => {
+    paneSeqRef.current += 1;
+    const seq = paneSeqRef.current;
+    const newPaneId = `pane-${seq}`;
+    const splitId = `split-${seq}`;
+    setPaneTree((current) => {
+      const next = splitPane(current, targetPaneId, dir, newPaneId, host.id, splitId);
+      if (next !== current) {
+        setFocusedPaneId(newPaneId);
+        setZoomedPaneId(null);
+      }
+      return next;
+    });
+  }, [host.id]);
+  const closeSecondaryPane = useCallback((targetPaneId: string) => {
+    if (targetPaneId === PRIMARY_PANE_ID) return;
+    setPaneTree((current) => {
+      const next = closePane(current, targetPaneId);
+      if (next === current) return current;
+      const hostDiv = hostDivsRef.current.get(targetPaneId);
+      if (hostDiv) {
+        hostDiv.remove();
+        hostDivsRef.current.delete(targetPaneId);
+      }
+      setZoomedPaneId((z) => (z === targetPaneId ? null : z));
+      setFocusedPaneId((f) => (f === targetPaneId ? PRIMARY_PANE_ID : f));
+      return next;
+    });
+  }, []);
+  const toggleZoomPane = useCallback((paneId: string) => {
+    setZoomedPaneId((current) => (current === paneId ? null : paneId));
+  }, []);
+  const resizeTreeSplit = useCallback((splitId: string, ratio: number) => {
+    setPaneTree((current) => setSplitRatio(current, splitId, ratio));
+  }, []);
   const uploadTarget = useRef<{ side: PaneSide; dir: string }>({ side: 'a', dir: '' });
   const sortedB = useMemo(() => sortEntries(bFiles, sortKey, sortDir), [bFiles, sortKey, sortDir]);
   // What the list actually shows after the hidden toggle and the name filter: selection,
@@ -520,7 +584,42 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
   useIsoLayoutEffect(() => {
     if (active) ctrlRef.current?.fitNow();
-  }, [active, sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dockMode, termSplit, termSplitRatio]);
+    setResizeSignal((n) => n + 1);
+  }, [active, sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dockMode, paneTree, zoomedPaneId]);
+  useEffect(() => {
+    if (focusedPaneId === PRIMARY_PANE_ID && focusSignal > 0) termRef.current?.focus();
+  }, [focusedPaneId, focusSignal]);
+  // N-pane keyboard shortcuts (capture phase so xterm never swallows them):
+  // Alt+Arrows move focus between adjacent panes; Alt+Shift+D/E/Z/W split, zoom, close.
+  useEffect(() => {
+    if (!active || sshCollapsed) return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey) return;
+      if (document.querySelector('.rd-root [role="dialog"]')) return;
+      if (!event.shiftKey) {
+        if (paneCount <= 1 || zoomedPaneId !== null) return;
+        const dirMap: Record<string, FocusDirection | undefined> = {
+          ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
+        };
+        const dir = dirMap[event.key];
+        if (!dir) return;
+        const next = findAdjacentPane(paneTree, focusedPaneId, dir);
+        if (!next) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setFocusedPaneId(next);
+        setFocusSignal((n) => n + 1);
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === 'd') { event.preventDefault(); event.stopPropagation(); splitTargetPane(focusedPaneId, 'horizontal'); }
+      else if (key === 'e') { event.preventDefault(); event.stopPropagation(); splitTargetPane(focusedPaneId, 'vertical'); }
+      else if (key === 'z' && paneCount > 1) { event.preventDefault(); event.stopPropagation(); toggleZoomPane(focusedPaneId); }
+      else if (key === 'w' && focusedPaneId !== PRIMARY_PANE_ID) { event.preventDefault(); event.stopPropagation(); closeSecondaryPane(focusedPaneId); }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [active, sshCollapsed, paneCount, zoomedPaneId, paneTree, focusedPaneId, splitTargetPane, toggleZoomPane, closeSecondaryPane]);
   useEffect(() => { const terminal = termRef.current; if (!terminal || terminal.options.fontSize === fontSize) return; terminal.options.fontSize = fontSize; requestAnimationFrame(() => ctrlRef.current?.fitNow()); }, [fontSize]);
 
   // A bar button sends its own bytes without stealing focus from the terminal,
@@ -903,26 +1002,6 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   };
   const endSplitDrag = (event: React.PointerEvent<HTMLDivElement>) => { if (dragSplitRef.current?.pointerId === event.pointerId) dragSplitRef.current = null; };
   const splitKey = (event: React.KeyboardEvent<HTMLDivElement>) => { const next = resizeSplitWithKey(split, event.key); if (next !== split) { event.preventDefault(); setSplit(next); } };
-  // Terminal split divider: pointer drag and arrow-key/Home/End keyboard resize.
-  const startTermSplitDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const rect = termSplitRef.current?.getBoundingClientRect();
-    const span = termSplit === 'horizontal' ? rect?.width ?? 0 : rect?.height ?? 0;
-    if (!span) return;
-    dragTermRef.current = { pointerId: event.pointerId, start: termSplit === 'horizontal' ? event.clientX : event.clientY, span, startRatio: termSplitRatio };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const moveTermSplitDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = dragTermRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const delta = (termSplit === 'horizontal' ? event.clientX : event.clientY) - drag.start;
-    setTermSplitRatio(clampTermSplitRatio(drag.startRatio + delta / drag.span));
-  };
-  const endTermSplitDrag = (event: ReactPointerEvent<HTMLDivElement>) => { if (dragTermRef.current?.pointerId === event.pointerId) dragTermRef.current = null; };
-  const termSplitKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (termSplit === 'none') return;
-    const next = resizeTermSplitWithKey(termSplitRatio, event.key, termSplit);
-    if (next !== termSplitRatio) { event.preventDefault(); setTermSplitRatio(next); }
-  };
   const isCoarsePointer = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
   const openRowMenu = (event: ReactMouseEvent, side: PaneSide, entry: FileEntry) => {
     event.stopPropagation();
@@ -1024,10 +1103,49 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const overlay = terminalOverlay(sshState, sshStatus);
   // Severity of the connection-state segment in the bottom bar; 'idle' stays uncolored.
   const statusTone = sshState === 'attached' || sshState === 'ready' ? 'ok' : sshState === 'connecting' || sshState === 'reconnecting' || sshState === 'trust' ? 'warn' : sshState === 'error' || sshState === 'disconnected' || sshState === 'ended' ? 'danger' : undefined;
-  // Keep .rd-term-split permanently mounted around the primary terminal stage so
-  // toggling a split never remounts xterm and snaps cleanly without flicker.
-  const termStage = <div className="rd-terminal-stage" style={termSplit === 'none' ? undefined : { flexGrow: termSplitRatio, flexBasis: 0 }}><div className="rd-terminal-wrap" ref={termEl} />{termScrolledUp && <button type="button" className="rd-term-jump" aria-label="스크롤백 맨 아래로" title="가장 최근 출력으로 이동" onClick={() => termRef.current?.scrollToBottom()}>맨 아래 ↓</button>}{overlay && <div className="rd-term-overlay" data-tone={overlay.tone}><div className="rd-term-overlay-card" role="status" aria-live="polite">{overlay.tone === 'progress' && <span className="rd-term-overlay-spinner" aria-hidden="true" />}<strong>{overlay.title}</strong>{overlay.detail && <span className="rd-term-overlay-detail">{overlay.detail}</span>}{overlay.action && <Button size="sm" onClick={manualReconnect}>{overlay.action}</Button>}</div></div>}</div>;
-  const termStageBody = <div className="rd-term-split" data-split={termSplit} ref={termSplitRef}>{termStage}{termSplit !== 'none' && <><div className="rd-term-split-divider" role="separator" aria-label="터미널 분할 비율" aria-orientation={termSplit === 'horizontal' ? 'vertical' : 'horizontal'} tabIndex={0} onPointerDown={startTermSplitDrag} onPointerMove={moveTermSplitDrag} onPointerUp={endTermSplitDrag} onPointerCancel={endTermSplitDrag} onKeyDown={termSplitKey} /><SecondaryTerminalPane host={host} client={client} active={active} fontSize={fontSize} flexGrow={1 - termSplitRatio} onClose={() => setTermSplit('none')} /></>}</div>;
+  // Primary terminal stage: in multi-pane mode it carries a compact 24px header and
+  // accent focus ring. In the browser it is portaled into a stable host div so splitting
+  // or closing sibling panes never remounts xterm; during SSR it renders inline.
+  const primaryContent = <div className="rd-term-pane-box" data-focused={paneCount > 1 && focusedPaneId === PRIMARY_PANE_ID || undefined} onPointerDown={() => setFocusedPaneId(PRIMARY_PANE_ID)}>
+    {paneCount > 1 && <div className="rd-term-subhead">
+      <span className="rd-term-subhead-title">{host.name}</span>
+      <span className="rd-term-subhead-status">{sshStatus}</span>
+      <button type="button" className="rd-font-btn" disabled={!canSplitMore} title="이 패인 좌우 분할 (Alt+Shift+D)" onClick={() => splitTargetPane(PRIMARY_PANE_ID, 'horizontal')}>좌우</button>
+      <button type="button" className="rd-font-btn" disabled={!canSplitMore} title="이 패인 상하 분할 (Alt+Shift+E)" onClick={() => splitTargetPane(PRIMARY_PANE_ID, 'vertical')}>상하</button>
+      <button type="button" className="rd-font-btn" aria-pressed={zoomedPaneId === PRIMARY_PANE_ID} title="최대화 토글 (Alt+Shift+Z)" onClick={() => toggleZoomPane(PRIMARY_PANE_ID)}>{zoomedPaneId === PRIMARY_PANE_ID ? '복원' : '줌'}</button>
+    </div>}
+    <div className="rd-terminal-stage"><div className="rd-terminal-wrap" ref={termEl} />{termScrolledUp && <button type="button" className="rd-term-jump" aria-label="스크롤백 맨 아래로" title="가장 최근 출력으로 이동" onClick={() => termRef.current?.scrollToBottom()}>맨 아래 ↓</button>}{overlay && <div className="rd-term-overlay" data-tone={overlay.tone}><div className="rd-term-overlay-card" role="status" aria-live="polite">{overlay.tone === 'progress' && <span className="rd-term-overlay-spinner" aria-hidden="true" />}<strong>{overlay.title}</strong>{overlay.detail && <span className="rd-term-overlay-detail">{overlay.detail}</span>}{overlay.action && <Button size="sm" onClick={manualReconnect}>{overlay.action}</Button>}</div></div>}</div>
+  </div>;
+  const primaryHostDiv = getHostDiv(PRIMARY_PANE_ID);
+  const termStageBody = primaryHostDiv === null
+    ? <div className="rd-term-split" data-split="none">{primaryContent}</div>
+    : <>
+      <TerminalSplitTree node={paneTree} zoomedPaneId={zoomedPaneId} attachSlot={attachSlot} onResizeSplit={resizeTreeSplit} />
+      <div className="rd-pane-parking" ref={parkingRef} hidden />
+      {createPortal(primaryContent, primaryHostDiv, PRIMARY_PANE_ID)}
+      {leaves.filter((leaf) => leaf.paneId !== PRIMARY_PANE_ID).map((leaf) => {
+        const subHost = getHostDiv(leaf.paneId);
+        return subHost ? createPortal(
+          <SecondaryTerminalPane
+            host={host}
+            client={client}
+            active={active && (zoomedPaneId === null || zoomedPaneId === leaf.paneId)}
+            fontSize={fontSize}
+            focused={focusedPaneId === leaf.paneId}
+            zoomed={zoomedPaneId === leaf.paneId}
+            canSplit={canSplitMore}
+            focusSignal={focusSignal}
+            resizeSignal={resizeSignal}
+            onFocus={() => setFocusedPaneId(leaf.paneId)}
+            onSplit={(dir) => splitTargetPane(leaf.paneId, dir)}
+            onToggleZoom={() => toggleZoomPane(leaf.paneId)}
+            onClose={() => closeSecondaryPane(leaf.paneId)}
+          />,
+          subHost,
+          leaf.paneId,
+        ) : null;
+      })}
+    </>;
   return <section id={`${tab.id}-panel`} role="tabpanel" className="rd-workspace" aria-label={`${tab.label} 작업 공간`} hidden={!active} data-workspace-id={tab.id}>
     <WorkspaceToolbar
       host={host}
@@ -1055,8 +1173,11 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       onPasteClipboard={() => { void pasteClipboard(); }}
       sshCollapsed={sshCollapsed}
       sftpCollapsed={sftpCollapsed}
-      termSplit={termSplit}
-      onSetTermSplit={(target) => setTermSplit((current) => nextSplitMode(current, target))}
+      paneCount={paneCount}
+      canSplitMore={canSplitMore}
+      zoomed={zoomedPaneId !== null}
+      onSplitFocused={(dir) => splitTargetPane(focusedPaneId, dir)}
+      onToggleZoom={() => toggleZoomPane(focusedPaneId)}
       onToggleSshCollapsed={toggleSshCollapsed}
       onToggleSftpCollapsed={toggleSftpCollapsed}
     />

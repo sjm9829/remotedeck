@@ -1,7 +1,6 @@
-// Independent secondary terminal: its own SSH session for the same host, shown
-// next to / below the primary terminal when the workspace is split. It owns its
-// own Terminal, ResizeController and WebSocket; on unmount the server session is
-// closed once via createSshUnmountCleanup (same contract as the primary pane).
+// Independent secondary terminal: its own SSH session for the same host, hosted
+// inside a stable portal container so splitting/closing sibling panes never
+// remounts xterm or interrupts the SSH session.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -10,6 +9,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebglAddon } from '@xterm/addon-webgl';
 import type { Host } from '@remotedeck/types';
 import type { RemoteDeckClient } from '@remotedeck/client-sdk';
+import type { SplitDirection } from './pane-tree.js';
 import { terminalTheme } from './theme.js';
 import { createResizeController, type ResizeController } from './terminal-controller.js';
 import { adoptSocket, closeSocketRef } from './socket-slot.js';
@@ -19,7 +19,39 @@ import { closeRemoteSessionOnce } from './session-cleanup.js';
 import { classifyClose, isSessionGoneError, isTerminalSessionState } from './reconnect-policy.js';
 import { describeError } from './error-text.js';
 
-export function SecondaryTerminalPane({ host, client, active, fontSize, flexGrow, onClose }: { host: Host; client: RemoteDeckClient; active: boolean; fontSize: number; flexGrow: number; onClose: () => void }) {
+export interface SecondaryTerminalPaneProps {
+  host: Host;
+  client: RemoteDeckClient;
+  active: boolean;
+  fontSize: number;
+  focused: boolean;
+  zoomed: boolean;
+  canSplit: boolean;
+  focusSignal: number;
+  resizeSignal: number;
+  onFocus: () => void;
+  onSplit: (dir: SplitDirection) => void;
+  onToggleZoom: () => void;
+  onClose: () => void;
+}
+
+const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+export function SecondaryTerminalPane({
+  host,
+  client,
+  active,
+  fontSize,
+  focused,
+  zoomed,
+  canSplit,
+  focusSignal,
+  resizeSignal,
+  onFocus,
+  onSplit,
+  onToggleZoom,
+  onClose,
+}: SecondaryTerminalPaneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
   const ctrlRef = useRef<ResizeController | null>(null);
@@ -29,7 +61,6 @@ export function SecondaryTerminalPane({ host, client, active, fontSize, flexGrow
   const [status, setStatus] = useState('연결 중…');
   const [failed, setFailed] = useState(false);
 
-  /** Open one SSH session and attach to it; errors leave the 다시 연결 button on. */
   const connectRef = useRef<() => Promise<void>>(async () => undefined);
   connectRef.current = async () => {
     closeSocketRef(wsRef);
@@ -73,8 +104,6 @@ export function SecondaryTerminalPane({ host, client, active, fontSize, flexGrow
 
   useEffect(() => createSshUnmountCleanup(client, () => sessionIdRef.current, () => closeSocketRef(wsRef), closedSessionIdsRef.current), [client]);
 
-  // Terminal lifecycle: create once, dispose on unmount (connect is a ref call
-  // so re-running connect from the button never rebuilds the terminal).
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return;
@@ -95,21 +124,25 @@ export function SecondaryTerminalPane({ host, client, active, fontSize, flexGrow
     return () => { controller.dispose(); closeSocketRef(wsRef); terminal.dispose(); termRef.current = null; ctrlRef.current = null; };
   }, []);
 
-  // Font size / tab activity / split ratio changes re-fit the terminal synchronously
-  // before paint so the split snaps without a visible 1-frame jump.
-  const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
   useIsoLayoutEffect(() => {
     const terminal = termRef.current;
     if (terminal && terminal.options.fontSize !== fontSize) terminal.options.fontSize = fontSize;
-    ctrlRef.current?.fitNow();
-  }, [fontSize, active, flexGrow]);
+    if (active) ctrlRef.current?.fitNow();
+  }, [fontSize, active, resizeSignal]);
 
-  return <div className="rd-term-subpane" style={{ flexGrow, flexBasis: 0 }}>
+  useEffect(() => {
+    if (focused && focusSignal > 0) termRef.current?.focus();
+  }, [focused, focusSignal]);
+
+  return <div className="rd-term-subpane" data-focused={focused || undefined} onPointerDown={onFocus}>
     <div className="rd-term-subhead">
-      <span className="rd-term-subhead-title">보조 터미널</span>
+      <span className="rd-term-subhead-title">{host.name}</span>
       <span className="rd-term-subhead-status" data-tone={failed ? 'error' : undefined} aria-live="polite">{status}</span>
       {failed && <button type="button" className="rd-font-btn" onClick={() => { void connectRef.current(); }}>다시 연결</button>}
-      <button type="button" className="rd-font-btn" aria-label="보조 터미널 닫기" title="보조 터미널 닫기" onClick={onClose}>닫기</button>
+      <button type="button" className="rd-font-btn" disabled={!canSplit} title="이 패인 좌우 분할 (Alt+Shift+D)" onClick={() => onSplit('horizontal')}>좌우</button>
+      <button type="button" className="rd-font-btn" disabled={!canSplit} title="이 패인 상하 분할 (Alt+Shift+E)" onClick={() => onSplit('vertical')}>상하</button>
+      <button type="button" className="rd-font-btn" aria-pressed={zoomed} title="최대화 토글 (Alt+Shift+Z)" onClick={onToggleZoom}>{zoomed ? '복원' : '줌'}</button>
+      <button type="button" className="rd-font-btn" aria-label="보조 터미널 닫기" title="패인 닫기 (Alt+Shift+W)" onClick={onClose}>닫기</button>
     </div>
     <div className="rd-terminal-wrap" ref={mountRef} />
   </div>;

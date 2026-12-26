@@ -586,23 +586,28 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-term-overlay-spinner { width: 18px; height: 18px; border: 2px solid var(--rd-border-strong); border-top-color: var(--rd-accent-strong); border-radius: 50%; animation: rd-spin .8s linear infinite; }
 @keyframes rd-spin { to { transform: rotate(1turn); } }
 
-/* ---- Terminal split: primary + secondary SSH terminal side by side or stacked ---- */
+/* ---- Terminal split: N-pane BSP layout with stable portal slots ---- */
 .rd-term-split { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; }
 .rd-term-split[data-split="horizontal"] { flex-direction: row; }
 .rd-term-split[data-split="vertical"] { flex-direction: column; }
+.rd-term-split-branch { min-width: 0; min-height: 0; display: flex; }
+.rd-pane-slot { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; }
+.rd-pane-host { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; width: 100%; height: 100%; }
+.rd-pane-parking { display: none; }
 .rd-term-split-divider { flex: 0 0 6px; width: 6px; cursor: col-resize; background: var(--rd-divider); border-inline: 1px solid var(--rd-border); touch-action: none; }
 .rd-term-split-divider:focus-visible { background: var(--rd-accent); }
 @media (hover: hover) {
   .rd-term-split-divider:hover { background: var(--rd-accent); }
 }
 .rd-term-split[data-split="vertical"] > .rd-term-split-divider { width: 100%; height: 6px; cursor: row-resize; border-inline: 0; border-block: 1px solid var(--rd-border); }
-/* Secondary terminal: compact header + its own terminal wrap below. */
-.rd-term-subpane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--rd-term-bg); }
-.rd-term-subhead { flex: 0 0 26px; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-bottom: 1px solid var(--rd-border); background: var(--rd-panel); color: var(--rd-muted); font-size: 11px; }
+/* Primary & secondary panes inside multi-pane tiling */
+.rd-term-pane-box, .rd-term-subpane { flex: 1 1 auto; width: 100%; height: 100%; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--rd-term-bg); }
+.rd-term-pane-box[data-focused="true"], .rd-term-subpane[data-focused="true"] { box-shadow: inset 0 0 0 1px var(--rd-accent); }
+.rd-term-subhead { flex: 0 0 24px; height: 24px; display: flex; align-items: center; gap: 5px; padding: 0 8px; border-bottom: 1px solid var(--rd-border); background: var(--rd-panel); color: var(--rd-muted); font-size: 11px; }
 .rd-term-subhead-title { flex: 0 0 auto; color: var(--rd-fg-2); font-weight: 600; }
 .rd-term-subhead-status { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-term-subhead-status[data-tone="error"] { color: var(--rd-danger); }
-.rd-term-subhead .rd-font-btn { flex: 0 0 auto; min-height: 22px; min-width: 0; padding: 0 7px; font-size: 10px; }
+.rd-term-subhead .rd-font-btn { flex: 0 0 auto; min-height: 20px; min-width: 0; padding: 0 6px; font-size: 10px; }
 
 /* ---- SVG symbol alignment (icons swapped in for text glyphs) ---- */
 .rd-search > span, .rd-session-tab .close, .rd-host-new-tab, .rd-host-edit, .rd-host-warn, .rd-folder-chevron { display: inline-grid; place-items: center; }
