@@ -38,7 +38,7 @@ import { TerminalSplitTree } from './TerminalSplitTree.js';
 import { SecondaryTerminalPane } from './SecondaryTerminalPane.js';
 import { createSavedLayoutPreset, instantiateSavedPreset, loadLayoutPresets, normalizePresetName, saveLayoutPresets, type SavedLayoutPreset } from './layout-presets.js';
 import { LayoutPresetModal } from './LayoutPresetModal.js';
-import { buildLinkEnvCommand, buildMcpConfigSnippet, defaultPaneAlias, resolveLinkApiBase, type PaneLinkSlot } from './pane-link-ui.js';
+import { buildLinkEnvCommand, buildMcpConfigSnippet, defaultPaneAlias, describePanePositions, planQuickLinkEdges, resolveLinkApiBase, type PaneLinkSlot } from './pane-link-ui.js';
 import { PaneLinkModal } from './PaneLinkModal.js';
 import { createSftpUnmountCleanup } from './sftp-cleanup.js';
 import { runWithSftpRecovery } from './sftp-session-recovery.js';
@@ -415,16 +415,17 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
       return next;
     });
   }, []);
+  const panePositions = useMemo(() => describePanePositions(paneTree), [paneTree]);
   const linkSlots = useMemo<PaneLinkSlot[]>(() => {
     const out: PaneLinkSlot[] = [];
     for (const leaf of leaves) {
       const sid = leaf.paneId === PRIMARY_PANE_ID ? sessionId : (secondarySessionIds[leaf.paneId] ?? '');
       if (!sid) continue;
       const leafHost = sshHosts.find((item) => item.id === leaf.hostId) ?? host;
-      out.push({ paneId: leaf.paneId, sessionId: sid, hostName: leafHost.name, isPrimary: leaf.paneId === PRIMARY_PANE_ID });
+      out.push({ paneId: leaf.paneId, sessionId: sid, hostName: leafHost.name, isPrimary: leaf.paneId === PRIMARY_PANE_ID, positionLabel: panePositions.get(leaf.paneId) });
     }
     return out;
-  }, [leaves, sessionId, secondarySessionIds, sshHosts, host]);
+  }, [leaves, sessionId, secondarySessionIds, sshHosts, host, panePositions]);
   const syncAndRefreshLinkGroup = useCallback(async () => {
     setLinkLoading(true);
     setLinkError(null);
@@ -476,6 +477,59 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
     setLinkError(null);
     void client.setLinkGroupPaused(tab.id, paused).then(setLinkSnapshot).catch((error) => setLinkError(describeError(error)));
   }, [client, tab.id]);
+  const applyQuickLink = useCallback(async (mode: 'hub' | 'mesh' | 'clear') => {
+    setLinkError(null);
+    try {
+      let snap = await client.getLinkGroup(tab.id);
+      const existingIds = new Set(snap.members.map((m) => m.sessionId));
+      const usedAliases = new Set(snap.members.map((m) => m.alias));
+      for (let i = 0; i < linkSlots.length; i += 1) {
+        const slot = linkSlots[i];
+        if (existingIds.has(slot.sessionId)) continue;
+        let alias = defaultPaneAlias(slot.paneId, i);
+        let suffix = 2;
+        while (usedAliases.has(alias)) { alias = `${defaultPaneAlias(slot.paneId, i)}-${suffix}`; suffix += 1; }
+        usedAliases.add(alias);
+        await client.upsertLinkMember(tab.id, slot.sessionId, { alias });
+      }
+      snap = await client.getLinkGroup(tab.id);
+      for (const edge of snap.edges) {
+        await client.setLinkEdge(tab.id, { fromSessionId: edge.fromSessionId, toSessionId: edge.toSessionId, permission: null });
+      }
+      if (mode === 'clear') {
+        setLinkSnapshot(await client.getLinkGroup(tab.id));
+        notifyRef.current('모든 패인 연결을 해제했습니다');
+        return;
+      }
+      if (snap.paused) await client.setLinkGroupPaused(tab.id, false);
+      const planned = planQuickLinkEdges(linkSlots.map((s) => s.sessionId), mode);
+      for (const edge of planned) {
+        await client.setLinkEdge(tab.id, edge);
+      }
+      const cfg = resolveConfig();
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      let injected = 0;
+      for (const slot of linkSlots) {
+        const issued = await client.issuePaneLinkToken(tab.id, slot.sessionId);
+        const baseUrl = issued.tunnelUrl || resolveLinkApiBase(cfg.baseUrl || '', origin);
+        const cmd = buildLinkEnvCommand({ baseUrl, token: issued.token, alias: issued.alias, groupId: issued.groupId });
+        const sent = slot.paneId === PRIMARY_PANE_ID
+          ? (() => {
+              const socket = wsRef.current;
+              if (socket?.readyState !== WebSocket.OPEN) return false;
+              socket.send(JSON.stringify({ type: 'input', data: { data: `${cmd}\n` } }));
+              return true;
+            })()
+          : (paneSendersRef.current.get(slot.paneId)?.(`${cmd}\n`) ?? false);
+        if (sent) injected += 1;
+      }
+      setLinkSnapshot(await client.getLinkGroup(tab.id));
+      const label = mode === 'hub' ? '리드 중심 연결' : '전체 상호 연결';
+      notifyRef.current(`${label} 완료 · ${injected}개 패인에 환경 변수 주입됨`);
+    } catch (error) {
+      setLinkError(describeError(error));
+    }
+  }, [client, tab.id, linkSlots]);
   const injectLinkEnv = useCallback(async (paneId: string, targetSessionId: string) => {
     setLinkError(null);
     try {
@@ -1564,6 +1618,7 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
       error={linkError}
       onRefresh={() => { void syncAndRefreshLinkGroup(); }}
       onTogglePause={toggleLinkGroupPaused}
+      onQuickLink={applyQuickLink}
       onSaveMember={saveLinkMember}
       onSetEdge={updateLinkEdge}
       onInjectEnv={injectLinkEnv}

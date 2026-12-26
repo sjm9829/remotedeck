@@ -3,12 +3,42 @@ import {
   buildLinkEnvCommand,
   buildMcpConfigSnippet,
   defaultPaneAlias,
+  describePanePositions,
   edgePermissionBetween,
+  planQuickLinkEdges,
   resolveLinkApiBase,
 } from '../pane-link-ui.js';
-import { PRIMARY_PANE_ID } from '../pane-tree.js';
+import { PRIMARY_PANE_ID, applyLayoutPreset, createSinglePaneTree } from '../pane-tree.js';
 
 describe('pane-link-ui helpers', () => {
+  it('describes pane screen positions for 1, 2, and 2x2 layouts', () => {
+    const single = createSinglePaneTree('h1');
+    expect(describePanePositions(single).get(PRIMARY_PANE_ID)).toBe('전체');
+
+    let seq = 1;
+    const nextIds = () => { seq += 1; return { paneId: `pane-${seq}`, splitId: `split-${seq}` }; };
+    const cols2 = applyLayoutPreset(single, 'columns2', 'h1', nextIds);
+    const pos2 = describePanePositions(cols2);
+    expect(pos2.get(PRIMARY_PANE_ID)).toBe('좌');
+    expect(pos2.get('pane-2')).toBe('우');
+
+    const grid = applyLayoutPreset(single, 'grid2x2', 'h1', nextIds);
+    const pos4 = describePanePositions(grid);
+    expect([...pos4.values()]).toEqual(['좌상', '우상', '좌하', '우하']);
+  });
+
+  it('plans hub and mesh bidirectional quick-link edges', () => {
+    expect(planQuickLinkEdges(['s1', 's2', 's3'], 'hub')).toEqual([
+      { fromSessionId: 's1', toSessionId: 's2', permission: 'bidirectional' },
+      { fromSessionId: 's1', toSessionId: 's3', permission: 'bidirectional' },
+    ]);
+    expect(planQuickLinkEdges(['s1', 's2', 's3'], 'mesh')).toEqual([
+      { fromSessionId: 's1', toSessionId: 's2', permission: 'bidirectional' },
+      { fromSessionId: 's1', toSessionId: 's3', permission: 'bidirectional' },
+      { fromSessionId: 's2', toSessionId: 's3', permission: 'bidirectional' },
+    ]);
+    expect(planQuickLinkEdges(['s1'], 'hub')).toEqual([]);
+  });
   it('builds a valid MCP server config JSON snippet', () => {
     const raw = buildMcpConfigSnippet({
       baseUrl: 'https://wb.example/remotedeck',
