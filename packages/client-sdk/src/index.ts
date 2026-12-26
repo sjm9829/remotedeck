@@ -458,7 +458,7 @@ export class RemoteDeckClient {
     }))).data;
   }
 
-  async issuePaneLinkToken(groupId: string, sessionId: string): Promise<{ token: string; groupId: string; sessionId: string; alias: string }> {
+  async issuePaneLinkToken(groupId: string, sessionId: string): Promise<{ token: string; groupId: string; sessionId: string; alias: string; tunnelUrl?: string | null }> {
     return (await j(await fetch(this.restUrl(`/api/link/groups/${groupId}/members/${sessionId}/token`), {
       method: 'POST', headers: this.headers(true), body: JSON.stringify({}), ...this.fetchOpts(),
     }))).data;

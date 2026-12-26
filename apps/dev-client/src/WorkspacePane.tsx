@@ -482,7 +482,7 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
       const issued = await client.issuePaneLinkToken(tab.id, targetSessionId);
       const cfg = resolveConfig();
       const origin = typeof window !== 'undefined' ? window.location.origin : '';
-      const baseUrl = resolveLinkApiBase(cfg.baseUrl || '', origin);
+      const baseUrl = issued.tunnelUrl || resolveLinkApiBase(cfg.baseUrl || '', origin);
       const cmd = buildLinkEnvCommand({ baseUrl, token: issued.token, alias: issued.alias, groupId: issued.groupId });
       const sent = paneId === PRIMARY_PANE_ID
         ? (() => {
@@ -492,7 +492,7 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
             return true;
           })()
         : (paneSendersRef.current.get(paneId)?.(`${cmd}\n`) ?? false);
-      if (sent) notifyRef.current(`링크 환경 변수를 ${issued.alias} 패인에 주입했습니다`);
+      if (sent) notifyRef.current(`링크 환경 변수를 ${issued.alias} 패인에 주입했습니다${issued.tunnelUrl ? ' (SSH 역방향 터널)' : ''}`);
       else {
         await copyText(cmd);
         notifyRef.current('패인 연결이 준비되지 않아 환경 변수 명령을 클립보드에 복사했습니다');
@@ -507,10 +507,10 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
       const issued = await client.issuePaneLinkToken(tab.id, targetSessionId);
       const cfg = resolveConfig();
       const origin = typeof window !== 'undefined' ? window.location.origin : '';
-      const baseUrl = resolveLinkApiBase(cfg.baseUrl || '', origin);
+      const baseUrl = issued.tunnelUrl || resolveLinkApiBase(cfg.baseUrl || '', origin);
       const snippet = buildMcpConfigSnippet({ baseUrl, token: issued.token, alias: issued.alias, groupId: issued.groupId });
       await copyText(snippet);
-      notifyRef.current(`${issued.alias} 패인용 MCP 설정을 클립보드에 복사했습니다`);
+      notifyRef.current(`${issued.alias} 패인용 MCP 설정을 클립보드에 복사했습니다${issued.tunnelUrl ? ' (SSH 역방향 터널)' : ''}`);
     } catch (error) {
       setLinkError(describeError(error));
     }

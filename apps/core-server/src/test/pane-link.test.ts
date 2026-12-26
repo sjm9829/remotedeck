@@ -278,3 +278,66 @@ describe('mailbox delivery, inbox query, pty injection, output tail', () => {
     assert.equal(lines.statusCode, 400);
   });
 });
+
+describe('ssh reverse tunnel', () => {
+  const tokenUrl = (sessionId: string) => `/api/link/groups/${G}/members/${sessionId}/token`;
+
+  it('token returns tunnelUrl, reuses the existing tunnel, and closes it on member removal', async () => {
+    await upsert(s4, 'delta');
+    const shell = ctx.handle.manager.getShell(s4) as FakeShellHandle;
+    let calls = 0;
+    let closeCalls = 0;
+    shell.reverseTunnelImpl = async (targetHost, targetPort) => {
+      calls++;
+      assert.equal(targetHost, '127.0.0.1');
+      assert.ok(Number.isInteger(targetPort) && targetPort > 0);
+      return { remotePort: 45678, close: () => { closeCalls++; } };
+    };
+
+    const first = (await app.inject({ method: 'POST', url: tokenUrl(s4), headers: auth })).json().data;
+    assert.equal(first.tunnelUrl, 'http://127.0.0.1:45678');
+    assert.equal(calls, 1);
+
+    const second = (await app.inject({ method: 'POST', url: tokenUrl(s4), headers: auth })).json().data;
+    assert.equal(second.tunnelUrl, 'http://127.0.0.1:45678', 'second token call reuses the tunnel');
+    assert.equal(calls, 1, 'reverse tunnel factory must be called once');
+
+    const del = await app.inject({ method: 'DELETE', url: `/api/link/groups/${G}/members/${s4}`, headers: auth });
+    assert.equal(del.statusCode, 200);
+    assert.equal(closeCalls, 1, 'removing the member must close the tunnel');
+  });
+
+  it('token returns tunnelUrl: null when the transport does not support or rejects the tunnel', async () => {
+    // s3 has no reverseTunnelImpl set -> openReverseTunnel throws not_supported
+    const unsupported = (await app.inject({ method: 'POST', url: tokenUrl(s3), headers: auth })).json().data;
+    assert.equal(unsupported.tunnelUrl, null);
+
+    // remote server refuses forwarding (e.g. AllowTcpForwarding no)
+    const shell = ctx.handle.manager.getShell(s3) as FakeShellHandle;
+    shell.reverseTunnelImpl = async () => {
+      const e = new Error('connect failed: forward request denied');
+      (e as any).code = 'failure';
+      throw e;
+    };
+    const rejected = (await app.inject({ method: 'POST', url: tokenUrl(s3), headers: auth })).json().data;
+    assert.equal(rejected.tunnelUrl, null);
+    // token itself is still issued and usable
+    assert.match(rejected.token, /^[0-9a-f]{64}$/);
+    const peers = await app.inject({ method: 'GET', url: '/api/link/peer/peers', headers: { authorization: `Bearer ${rejected.token}` } });
+    assert.equal(peers.statusCode, 200);
+  });
+
+  it('closes the tunnel when the shell closes', async () => {
+    const shell = ctx.handle.manager.getShell(s3) as FakeShellHandle;
+    let closeCalls = 0;
+    shell.reverseTunnelImpl = async () => ({ remotePort: 45679, close: () => { closeCalls++; } });
+    const issued = (await app.inject({ method: 'POST', url: tokenUrl(s3), headers: auth })).json().data;
+    assert.equal(issued.tunnelUrl, 'http://127.0.0.1:45679');
+
+    shell.emitClose();
+    assert.equal(closeCalls, 1, 'shell close must close the tunnel');
+    // after the shell closed, no further tunnel can be created
+    const after = (await app.inject({ method: 'POST', url: tokenUrl(s3), headers: auth })).json().data;
+    assert.equal(after.tunnelUrl, null);
+  });
+});

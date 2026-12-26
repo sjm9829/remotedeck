@@ -67,7 +67,9 @@ export function registerLinkRoutes(app: FastifyInstance, deps: LinkRouteDeps): v
   });
 
   app.post<{ Params: { groupId: string; sessionId: string } }>('/api/link/groups/:groupId/members/:sessionId/token', async (req) => {
-    return { data: paneLinkHub.issueToken(req.params.groupId, req.params.sessionId) };
+    const issued = paneLinkHub.issueToken(req.params.groupId, req.params.sessionId);
+    const tunnelUrl = await paneLinkHub.ensureTunnel(req.params.sessionId);
+    return { data: { ...issued, tunnelUrl } };
   });
 
   app.post<{ Params: { groupId: string }; Body: any }>('/api/link/groups/:groupId/send-pty', async (req) => {

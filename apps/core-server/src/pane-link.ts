@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { SessionManager } from '@remotedeck/core/session/manager';
+import type { ReverseTunnelHandle, ShellHandle } from '@remotedeck/core/session/transport';
 import type {
   PaneAgentStatus,
   PaneLinkEdge,
@@ -52,10 +53,17 @@ function fail(code: string, message: string): never {
 export class PaneLinkHub {
   private groups = new Map<string, GroupState>();
   private tokens = new Map<string, PaneLinkCaller>();
+  private tunnels = new Map<string, ReverseTunnelHandle>();
   private readonly manager: SessionManager;
+  private readonly localApiTarget?: () => { host: string; port: number } | null;
 
-  constructor(opts: { manager: SessionManager }) {
+  constructor(opts: {
+    manager: SessionManager;
+    /** Returns the loopback address/port of the core-server HTTP API (null = unknown). */
+    localApiTarget?: () => { host: string; port: number } | null;
+  }) {
     this.manager = opts.manager;
+    this.localApiTarget = opts.localApiTarget;
   }
 
   private group(groupId: string): GroupState {
@@ -133,6 +141,40 @@ export class PaneLinkHub {
     g.members.delete(sessionId);
     g.edges = g.edges.filter((e) => e.fromSessionId !== sessionId && e.toSessionId !== sessionId);
     this.revokeTokens(groupId, sessionId);
+    this.closeTunnel(sessionId);
+  }
+
+  /**
+   * Ensure an SSH reverse tunnel exists for the session so its agent can reach
+   * core-server via http://127.0.0.1:<remotePort>. Returns null when tunneling
+   * is unavailable (no local target, no shell, transport unsupported, or the
+   * remote server refuses forwarding, e.g. AllowTcpForwarding no).
+   */
+  async ensureTunnel(sessionId: string): Promise<string | null> {
+    const existing = this.tunnels.get(sessionId);
+    if (existing) return `http://127.0.0.1:${existing.remotePort}`;
+    const target = this.localApiTarget?.() ?? null;
+    const shell = this.manager.getShell(sessionId);
+    if (!target || !shell || typeof shell.openReverseTunnel !== 'function' || shell.closed) return null;
+    try {
+      const handle = await shell.openReverseTunnel(target.host, target.port);
+      this.tunnels.set(sessionId, handle);
+      shell.once('close', () => this.closeTunnel(sessionId));
+      return `http://127.0.0.1:${handle.remotePort}`;
+    } catch {
+      return null;
+    }
+  }
+
+  closeTunnel(sessionId: string): void {
+    const handle = this.tunnels.get(sessionId);
+    if (!handle) return;
+    this.tunnels.delete(sessionId);
+    try { handle.close(); } catch { /* best effort */ }
+  }
+
+  dispose(): void {
+    for (const sessionId of [...this.tunnels.keys()]) this.closeTunnel(sessionId);
   }
 
   setEdge(

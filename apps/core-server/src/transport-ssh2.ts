@@ -2,13 +2,15 @@ import { Client } from 'ssh2';
 import type { ConnectConfig } from 'ssh2';
 import { EventEmitter } from 'node:events';
 import { StringDecoder } from 'node:string_decoder';
+import { connect as netConnect, type Socket } from 'node:net';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import type { SshTransport, ShellHandle, TransportTarget } from '@remotedeck/core/session/transport';
+import type { SshTransport, ShellHandle, TransportTarget, ReverseTunnelHandle } from '@remotedeck/core/session/transport';
 import { connectSsh } from './ssh-connect.js';
 import { mapConnectError } from './ssh-errors.js';
 
 class SshShellHandle extends EventEmitter implements ShellHandle {
   closed = false;
+  private tunnelCleanups = new Set<() => void>();
   constructor(private readonly conn: Client, private readonly stream: any) { super(); }
   write(data: string): void { if (!this.closed) this.stream.write(data); }
   resize(rows: number, cols: number): void { if (!this.closed) this.stream.setWindow(rows, cols, 0, 0); }
@@ -33,9 +35,58 @@ class SshShellHandle extends EventEmitter implements ShellHandle {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    for (const cleanup of this.tunnelCleanups) {
+      try { cleanup(); } catch { /* best effort */ }
+    }
+    this.tunnelCleanups.clear();
     try { this.stream.end(); } catch { /* already ended */ }
     try { this.conn.end(); } catch { /* already ended */ }
     this.emit('close');
+  }
+  /**
+   * SSH reverse (remote) tunnel: ask the remote server to listen on an
+   * ephemeral 127.0.0.1 port (forwardIn) and pipe each accepted channel to the
+   * local core-server address, so agents on firewalled/NAT hosts can reach the
+   * API via http://127.0.0.1:<remotePort>.
+   */
+  openReverseTunnel(targetHost: string, targetPort: number): Promise<ReverseTunnelHandle> {
+    return new Promise((resolve, reject) => {
+      if (this.closed) { const e = new Error('session is closed'); (e as any).code = 'session_closed'; reject(e); return; }
+      this.conn.forwardIn('127.0.0.1', 0, (err: any, remotePort?: number) => {
+        if (err || !remotePort) { reject(err ?? new Error('reverse forward failed')); return; }
+        const sockets = new Set<Socket>();
+        const onTcp = (info: { destIP: string; destPort: number }, accept: () => any) => {
+          if (info.destPort !== remotePort) return;
+          const channel = accept();
+          const local = netConnect(targetPort, targetHost);
+          sockets.add(local);
+          const cleanupPair = () => {
+            sockets.delete(local);
+            try { channel.end(); } catch {}
+            try { local.destroy(); } catch {}
+          };
+          channel.pipe(local);
+          local.pipe(channel);
+          channel.on('error', cleanupPair);
+          channel.on('close', cleanupPair);
+          local.on('error', cleanupPair);
+          local.on('close', cleanupPair);
+        };
+        this.conn.on('tcp connection', onTcp);
+        let closedHandle = false;
+        const close = (): void => {
+          if (closedHandle) return;
+          closedHandle = true;
+          this.conn.removeListener('tcp connection', onTcp);
+          for (const s of sockets) { try { s.destroy(); } catch {} }
+          sockets.clear();
+          try { this.conn.unforwardIn('127.0.0.1', remotePort, () => {}); } catch { /* already down */ }
+          this.tunnelCleanups.delete(close);
+        };
+        this.tunnelCleanups.add(close);
+        resolve({ remotePort, close });
+      });
+    });
   }
 }
 
