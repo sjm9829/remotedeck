@@ -38,7 +38,7 @@ import { TerminalSplitTree } from './TerminalSplitTree.js';
 import { SecondaryTerminalPane } from './SecondaryTerminalPane.js';
 import { createSavedLayoutPreset, instantiateSavedPreset, loadLayoutPresets, normalizePresetName, saveLayoutPresets, type SavedLayoutPreset } from './layout-presets.js';
 import { LayoutPresetModal } from './LayoutPresetModal.js';
-import { buildLinkEnvCommand, defaultPaneAlias, resolveLinkApiBase, type PaneLinkSlot } from './pane-link-ui.js';
+import { buildLinkEnvCommand, buildMcpConfigSnippet, defaultPaneAlias, resolveLinkApiBase, type PaneLinkSlot } from './pane-link-ui.js';
 import { PaneLinkModal } from './PaneLinkModal.js';
 import { createSftpUnmountCleanup } from './sftp-cleanup.js';
 import { runWithSftpRecovery } from './sftp-session-recovery.js';
@@ -497,6 +497,20 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
         await copyText(cmd);
         notifyRef.current('패인 연결이 준비되지 않아 환경 변수 명령을 클립보드에 복사했습니다');
       }
+    } catch (error) {
+      setLinkError(describeError(error));
+    }
+  }, [client, tab.id]);
+  const copyLinkMcpConfig = useCallback(async (targetSessionId: string) => {
+    setLinkError(null);
+    try {
+      const issued = await client.issuePaneLinkToken(tab.id, targetSessionId);
+      const cfg = resolveConfig();
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const baseUrl = resolveLinkApiBase(cfg.baseUrl || '', origin);
+      const snippet = buildMcpConfigSnippet({ baseUrl, token: issued.token, alias: issued.alias, groupId: issued.groupId });
+      await copyText(snippet);
+      notifyRef.current(`${issued.alias} 패인용 MCP 설정을 클립보드에 복사했습니다`);
     } catch (error) {
       setLinkError(describeError(error));
     }
@@ -1553,6 +1567,7 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
       onSaveMember={saveLinkMember}
       onSetEdge={updateLinkEdge}
       onInjectEnv={injectLinkEnv}
+      onCopyMcp={copyLinkMcpConfig}
       onSendPty={sendManualPanePty}
       onPullOutput={pullPaneOutput}
       onClose={() => setPaneLinksOpen(false)}

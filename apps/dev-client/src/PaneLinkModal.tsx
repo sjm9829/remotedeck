@@ -19,6 +19,7 @@ export interface PaneLinkModalProps {
   onSaveMember: (sessionId: string, alias: string, role: string) => Promise<void>;
   onSetEdge: (fromSessionId: string, toSessionId: string, permission: PaneLinkPermission | null) => Promise<void>;
   onInjectEnv: (paneId: string, sessionId: string) => Promise<void>;
+  onCopyMcp?: (sessionId: string) => Promise<void>;
   onSendPty: (fromSessionId: string, toSessionId: string, text: string, submit: boolean) => Promise<void>;
   onPullOutput: (sessionId: string) => Promise<string>;
   onClose: () => void;
@@ -48,6 +49,7 @@ export function PaneLinkModal({
   onSaveMember,
   onSetEdge,
   onInjectEnv,
+  onCopyMcp,
   onSendPty,
   onPullOutput,
   onClose,
@@ -90,6 +92,13 @@ export function PaneLinkModal({
     const existing = edgePermissionBetween(edges, edgeFrom, edgeTo);
     setEdgePerm(existing || 'bidirectional');
   }, [edgeFrom, edgeTo, edges]);
+
+  // Poll for live agent status & message updates while the modal is open.
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setInterval(() => { onRefresh(); }, 4_000);
+    return () => window.clearInterval(timer);
+  }, [open, onRefresh]);
 
   if (!open) return null;
 
@@ -140,6 +149,7 @@ export function PaneLinkModal({
             {member && <span className="rd-link-status" data-status={member.status}>{STATUS_LABELS[member.status] ?? member.status}</span>}
             <Button size="sm" disabled={busy} onClick={() => { void runBusy(() => onSaveMember(slot.sessionId, draft.alias, draft.role)); }}>저장</Button>
             <Button size="sm" variant="ghost" disabled={busy || !member} title="이 패인에 스코프 링크 토큰 환경 변수를 주입합니다" onClick={() => { void runBusy(() => onInjectEnv(slot.paneId, slot.sessionId)); }}>환경 주입</Button>
+            {onCopyMcp && <Button size="sm" variant="ghost" disabled={busy || !member} title="Claude Code·Codex·Gemini CLI용 MCP 서버 설정 JSON을 복사합니다" onClick={() => { void runBusy(() => onCopyMcp(slot.sessionId)); }}>MCP 복사</Button>}
           </li>;
         })}
       </ul>

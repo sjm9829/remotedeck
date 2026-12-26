@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildLinkEnvCommand,
+  buildMcpConfigSnippet,
   defaultPaneAlias,
   edgePermissionBetween,
   resolveLinkApiBase,
@@ -8,6 +9,24 @@ import {
 import { PRIMARY_PANE_ID } from '../pane-tree.js';
 
 describe('pane-link-ui helpers', () => {
+  it('builds a valid MCP server config JSON snippet', () => {
+    const raw = buildMcpConfigSnippet({
+      baseUrl: 'https://wb.example/remotedeck',
+      token: 'tok-abc',
+      alias: 'worker-1',
+      groupId: 'tab-9',
+    });
+    const parsed = JSON.parse(raw);
+    expect(parsed.mcpServers['rd-link']).toEqual({
+      command: 'rd-link-mcp',
+      env: {
+        REMOTEDECK_LINK_URL: 'https://wb.example/remotedeck',
+        REMOTEDECK_LINK_TOKEN: 'tok-abc',
+        REMOTEDECK_PANE_ALIAS: 'worker-1',
+        REMOTEDECK_LINK_GROUP: 'tab-9',
+      },
+    });
+  });
   it('assigns lead to primary pane and numbered pane aliases to others', () => {
     expect(defaultPaneAlias(PRIMARY_PANE_ID, 0)).toBe('lead');
     expect(defaultPaneAlias('pane-2', 1)).toBe('pane-2');

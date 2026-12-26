@@ -1,0 +1,24 @@
+{
+  "name": "@remotedeck/rd-link",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "rd-link": "dist/cli.js",
+    "rd-link-mcp": "dist/mcp.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test dist/test/**/*.test.js"
+  },
+  "dependencies": {
+    "@remotedeck/types": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "@types/node": "^24.0.0"
+  }
+}

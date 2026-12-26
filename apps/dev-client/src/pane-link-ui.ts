@@ -53,3 +53,29 @@ export function edgePermissionBetween(
 ): PaneLinkPermission | '' {
   return edges.find((e) => e.fromSessionId === fromSessionId && e.toSessionId === toSessionId)?.permission ?? '';
 }
+
+/** Ready-to-paste MCP server config snippet for coding agents (Claude Code, Codex, Gemini CLI). */
+export function buildMcpConfigSnippet(opts: {
+  baseUrl: string;
+  token: string;
+  alias: string;
+  groupId: string;
+}): string {
+  return JSON.stringify(
+    {
+      mcpServers: {
+        'rd-link': {
+          command: 'rd-link-mcp',
+          env: {
+            REMOTEDECK_LINK_URL: opts.baseUrl,
+            REMOTEDECK_LINK_TOKEN: opts.token,
+            REMOTEDECK_PANE_ALIAS: opts.alias,
+            REMOTEDECK_LINK_GROUP: opts.groupId,
+          },
+        },
+      },
+    },
+    null,
+    2,
+  );
+}
