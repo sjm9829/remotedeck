@@ -2,7 +2,7 @@
 // next to / below the primary terminal when the workspace is split. It owns its
 // own Terminal, ResizeController and WebSocket; on unmount the server session is
 // closed once via createSshUnmountCleanup (same contract as the primary pane).
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -88,18 +88,20 @@ export function SecondaryTerminalPane({ host, client, active, fontSize, flexGrow
     terminal.onData((data) => { const socket = wsRef.current; if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'input', data: { data } })); });
     const controller = createResizeController({ fit, getSize: () => ({ rows: terminal.rows, cols: terminal.cols }), send: (size) => { const socket = wsRef.current; if (socket?.readyState !== WebSocket.OPEN) return false; socket.send(JSON.stringify({ type: 'resize', data: size })); return true; }, target: mount });
     controller.start();
+    controller.fitNow();
     termRef.current = terminal;
     ctrlRef.current = controller;
     void connectRef.current();
     return () => { controller.dispose(); closeSocketRef(wsRef); terminal.dispose(); termRef.current = null; ctrlRef.current = null; };
   }, []);
 
-  // Font size / tab activity / split ratio changes re-fit the terminal so the
-  // rows and cols stay matched to the new box.
-  useEffect(() => {
+  // Font size / tab activity / split ratio changes re-fit the terminal synchronously
+  // before paint so the split snaps without a visible 1-frame jump.
+  const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+  useIsoLayoutEffect(() => {
     const terminal = termRef.current;
     if (terminal && terminal.options.fontSize !== fontSize) terminal.options.fontSize = fontSize;
-    requestAnimationFrame(() => ctrlRef.current?.fitNow());
+    ctrlRef.current?.fitNow();
   }, [fontSize, active, flexGrow]);
 
   return <div className="rd-term-subpane" style={{ flexGrow, flexBasis: 0 }}>

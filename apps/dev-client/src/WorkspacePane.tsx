@@ -1,5 +1,5 @@
 import { terminalTheme } from './theme.js';
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent as ReactDragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent as ReactDragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
@@ -517,13 +517,9 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     controller.start(); termRef.current = terminal; ctrlRef.current = controller; searchAddonRef.current = search;
     return () => { for (const cleanup of cleanups) cleanup(); copyTerminalRef.current = () => false; controller.dispose(); closeSocketRef(wsRef); terminal.dispose(); termRef.current = null; ctrlRef.current = null; searchAddonRef.current = null; modifierRef.current = EMPTY_MODIFIER_BAR; };
   }, [terminalKey]);
-  useEffect(() => {
-    // Toggling the split re-parents the terminal wrap in the DOM; re-home the
-    // xterm element (kept on the Terminal instance) so the buffer survives.
-    const terminal = termRef.current;
-    const wrap = termEl.current;
-    if (terminal?.element && wrap && terminal.element.parentElement !== wrap) wrap.appendChild(terminal.element);
-    if (active) requestAnimationFrame(() => ctrlRef.current?.fitNow());
+  const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+  useIsoLayoutEffect(() => {
+    if (active) ctrlRef.current?.fitNow();
   }, [active, sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dockMode, termSplit, termSplitRatio]);
   useEffect(() => { const terminal = termRef.current; if (!terminal || terminal.options.fontSize === fontSize) return; terminal.options.fontSize = fontSize; requestAnimationFrame(() => ctrlRef.current?.fitNow()); }, [fontSize]);
 
@@ -1028,11 +1024,10 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const overlay = terminalOverlay(sshState, sshStatus);
   // Severity of the connection-state segment in the bottom bar; 'idle' stays uncolored.
   const statusTone = sshState === 'attached' || sshState === 'ready' ? 'ok' : sshState === 'connecting' || sshState === 'reconnecting' || sshState === 'trust' ? 'warn' : sshState === 'error' || sshState === 'disconnected' || sshState === 'ended' ? 'danger' : undefined;
-  // The primary terminal stage: kept verbatim for the unsplit layout; when the
-  // workspace is split it grows/shrinks inside .rd-term-split with the secondary pane.
+  // Keep .rd-term-split permanently mounted around the primary terminal stage so
+  // toggling a split never remounts xterm and snaps cleanly without flicker.
   const termStage = <div className="rd-terminal-stage" style={termSplit === 'none' ? undefined : { flexGrow: termSplitRatio, flexBasis: 0 }}><div className="rd-terminal-wrap" ref={termEl} />{termScrolledUp && <button type="button" className="rd-term-jump" aria-label="스크롤백 맨 아래로" title="가장 최근 출력으로 이동" onClick={() => termRef.current?.scrollToBottom()}>맨 아래 ↓</button>}{overlay && <div className="rd-term-overlay" data-tone={overlay.tone}><div className="rd-term-overlay-card" role="status" aria-live="polite">{overlay.tone === 'progress' && <span className="rd-term-overlay-spinner" aria-hidden="true" />}<strong>{overlay.title}</strong>{overlay.detail && <span className="rd-term-overlay-detail">{overlay.detail}</span>}{overlay.action && <Button size="sm" onClick={manualReconnect}>{overlay.action}</Button>}</div></div>}</div>;
-  const termStageBody = termSplit === 'none' ? termStage
-    : <div className="rd-term-split" data-split={termSplit} ref={termSplitRef}>{termStage}<div className="rd-term-split-divider" role="separator" aria-label="터미널 분할 비율" aria-orientation={termSplit === 'horizontal' ? 'vertical' : 'horizontal'} tabIndex={0} onPointerDown={startTermSplitDrag} onPointerMove={moveTermSplitDrag} onPointerUp={endTermSplitDrag} onPointerCancel={endTermSplitDrag} onKeyDown={termSplitKey} /><SecondaryTerminalPane host={host} client={client} active={active} fontSize={fontSize} flexGrow={1 - termSplitRatio} onClose={() => setTermSplit('none')} /></div>;
+  const termStageBody = <div className="rd-term-split" data-split={termSplit} ref={termSplitRef}>{termStage}{termSplit !== 'none' && <><div className="rd-term-split-divider" role="separator" aria-label="터미널 분할 비율" aria-orientation={termSplit === 'horizontal' ? 'vertical' : 'horizontal'} tabIndex={0} onPointerDown={startTermSplitDrag} onPointerMove={moveTermSplitDrag} onPointerUp={endTermSplitDrag} onPointerCancel={endTermSplitDrag} onKeyDown={termSplitKey} /><SecondaryTerminalPane host={host} client={client} active={active} fontSize={fontSize} flexGrow={1 - termSplitRatio} onClose={() => setTermSplit('none')} /></>}</div>;
   return <section id={`${tab.id}-panel`} role="tabpanel" className="rd-workspace" aria-label={`${tab.label} 작업 공간`} hidden={!active} data-workspace-id={tab.id}>
     <WorkspaceToolbar
       host={host}
