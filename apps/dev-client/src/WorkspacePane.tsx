@@ -32,9 +32,12 @@ import { DEFAULT_SFTP_WIDTH, MIN_SFTP_WIDTH, canDockRight, clampSftpWidth, effec
 import { IconClose } from './icons.js';
 import { RECONNECT_LABELS, terminalOverlay, type SshUiState } from './terminal-overlay.js';
 import { DEFAULT_SPLIT, clampSplit, otherSide, planBulkMove, planMove, resizeSplitWithKey, type PaneSide } from './dual-pane.js';
-import { MAX_TERMINAL_PANES, PRIMARY_PANE_ID, applyLayoutPreset, closePane, collectLeaves, createSinglePaneTree, findAdjacentPane, maxPaneSeq, setPaneHost, setSplitRatio, splitPane, splitPaneAtEdge, type DropEdge, type FocusDirection, type LayoutPreset, type PaneNode, type SplitDirection } from './pane-tree.js';
+import { MAX_TERMINAL_PANES, PRIMARY_PANE_ID, applyLayoutPreset, closePane, collectLeaves, createSinglePaneTree, findAdjacentPane, maxPaneSeq, movePaneToEdge, setPaneHost, setSplitRatio, splitPane, splitPaneAtEdge, swapPanes, type DropEdge, type DropZone, type FocusDirection, type LayoutPreset, type PaneNode, type SplitDirection } from './pane-tree.js';
+import { PANE_DRAG_MIME } from './TerminalSplitTree.js';
 import { TerminalSplitTree } from './TerminalSplitTree.js';
 import { SecondaryTerminalPane } from './SecondaryTerminalPane.js';
+import { createSavedLayoutPreset, instantiateSavedPreset, loadLayoutPresets, normalizePresetName, saveLayoutPresets, type SavedLayoutPreset } from './layout-presets.js';
+import { LayoutPresetModal } from './LayoutPresetModal.js';
 import { createSftpUnmountCleanup } from './sftp-cleanup.js';
 import { runWithSftpRecovery } from './sftp-session-recovery.js';
 import { shouldStreamDownload, summarizeBulkDelete } from './sftp-download.js';
@@ -350,6 +353,50 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
       return next;
     });
   }, [host.id]);
+  // Saved layout presets: persisted in localStorage, applied through
+  // instantiateSavedPreset so live sessions survive an exact topology restore.
+  const [layoutPresetsOpen, setLayoutPresetsOpen] = useState(false);
+  const [savedPresets, setSavedPresets] = useState<SavedLayoutPreset[]>(loadLayoutPresets);
+  const saveCurrentLayoutPreset = useCallback((rawName: string): string | null => {
+    const normalized = normalizePresetName(rawName);
+    if (!normalized.ok) return normalized.reason;
+    const now = Date.now();
+    const uuid = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : null;
+    const preset = createSavedLayoutPreset(normalized.value, paneTree, uuid ?? `preset-${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, now);
+    const next = [preset, ...savedPresets];
+    setSavedPresets(next);
+    saveLayoutPresets(next);
+    notifyRef.current(`레이아웃 프리셋 저장 · ${preset.name}`);
+    return null;
+  }, [paneTree, savedPresets]);
+  const applySavedLayoutPreset = useCallback((preset: SavedLayoutPreset) => {
+    const validHostIds = new Set(sshHosts.map((item) => item.id));
+    setPaneTree((current) => {
+      const next = instantiateSavedPreset(current, preset.tree, host.id, validHostIds, () => {
+        paneSeqRef.current += 1;
+        const seq = paneSeqRef.current;
+        return { paneId: `pane-${seq}`, splitId: `split-${seq}` };
+      });
+      const surviving = new Set(collectLeaves(next).map((l) => l.paneId));
+      for (const [id, div] of [...hostDivsRef.current.entries()]) {
+        if (!surviving.has(id)) {
+          div.remove();
+          hostDivsRef.current.delete(id);
+          paneSendersRef.current.delete(id);
+        }
+      }
+      setZoomedPaneId(null);
+      setFocusedPaneId((f) => (surviving.has(f) ? f : PRIMARY_PANE_ID));
+      return next;
+    });
+    setLayoutPresetsOpen(false);
+    notifyRef.current(`레이아웃 프리셋 적용 · ${preset.name}`);
+  }, [host.id, sshHosts]);
+  const deleteSavedLayoutPreset = useCallback((id: string) => {
+    const next = savedPresets.filter((preset) => preset.id !== id);
+    setSavedPresets(next);
+    saveLayoutPresets(next);
+  }, [savedPresets]);
   const toggleZoomPane = useCallback((paneId: string) => {
     setZoomedPaneId((current) => (current === paneId ? null : paneId));
   }, []);
@@ -380,6 +427,27 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
     });
     notifyRef.current(`분할 추가 · ${targetHost.name}`);
   }, [focusPane, sshHosts]);
+  // Drag-to-rearrange: a center drop swaps the two panes in place; an edge drop
+  // re-splits the target around the moved pane. Live sessions survive because
+  // paneIds and hostIds move with their leaves.
+  const movePaneOnDrop = useCallback((sourcePaneId: string, targetPaneId: string, zone: DropZone) => {
+    if (sourcePaneId === targetPaneId) return;
+    if (zone === 'center') {
+      setPaneTree((cur) => swapPanes(cur, sourcePaneId, targetPaneId));
+    } else {
+      paneSeqRef.current += 1;
+      const splitId = `split-${paneSeqRef.current}`;
+      setPaneTree((cur) => movePaneToEdge(cur, sourcePaneId, targetPaneId, zone, splitId));
+    }
+    setZoomedPaneId(null);
+    focusPane(sourcePaneId);
+  }, [focusPane]);
+  const startPrimaryPaneDrag = (event: ReactDragEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement | null)?.closest('button, select, input, a')) { event.preventDefault(); return; }
+    event.dataTransfer.setData(PANE_DRAG_MIME, PRIMARY_PANE_ID);
+    event.dataTransfer.setData('text/plain', PRIMARY_PANE_ID);
+    event.dataTransfer.effectAllowed = 'move';
+  };
   const uploadTarget = useRef<{ side: PaneSide; dir: string }>({ side: 'a', dir: '' });
   const sortedB = useMemo(() => sortEntries(bFiles, sortKey, sortDir), [bFiles, sortKey, sortDir]);
   // What the list actually shows after the hidden toggle and the name filter: selection,
@@ -1191,7 +1259,7 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
   // accent focus ring. In the browser it is portaled into a stable host div so splitting
   // or closing sibling panes never remounts xterm; during SSR it renders inline.
   const primaryContent = <div className="rd-term-pane-box" data-focused={paneCount > 1 && focusedPaneId === PRIMARY_PANE_ID || undefined} onPointerDown={() => focusPane(PRIMARY_PANE_ID)}>
-    {paneCount > 1 && <div className="rd-term-subhead">
+    {paneCount > 1 && <div className="rd-term-subhead" draggable title="드래그해 다른 패인과 위치 바꾸기 또는 재분할" onDragStart={startPrimaryPaneDrag}>
       {unreadPanes.has(PRIMARY_PANE_ID) && <span className="rd-pane-unread-dot" role="img" aria-label="새 출력 있음" title="새 출력 있음" />}
       <span className="rd-term-subhead-title">{host.name}</span>
       <span className="rd-term-subhead-status">{sshStatus}</span>
@@ -1205,7 +1273,7 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
   const termStageBody = primaryHostDiv === null
     ? <div className="rd-term-split" data-split="none">{primaryContent}</div>
     : <>
-      <TerminalSplitTree node={paneTree} zoomedPaneId={zoomedPaneId} attachSlot={attachSlot} onResizeSplit={resizeTreeSplit} onDropHost={dropHostOnPane} />
+      <TerminalSplitTree node={paneTree} zoomedPaneId={zoomedPaneId} attachSlot={attachSlot} onResizeSplit={resizeTreeSplit} onDropHost={dropHostOnPane} onDropPane={movePaneOnDrop} />
       <div className="rd-pane-parking" ref={parkingRef} hidden />
       {createPortal(primaryContent, primaryHostDiv, PRIMARY_PANE_ID)}
       {leaves.filter((leaf) => leaf.paneId !== PRIMARY_PANE_ID).map((leaf) => {
@@ -1213,6 +1281,7 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
         const leafHost = sshHosts.find((item) => item.id === leaf.hostId) ?? host;
         return subHost ? createPortal(
           <SecondaryTerminalPane
+            paneId={leaf.paneId}
             host={leafHost}
             hosts={sshHosts}
             client={client}
@@ -1269,6 +1338,7 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
       zoomed={zoomedPaneId !== null}
       onSplitFocused={(dir) => splitTargetPane(focusedPaneId, dir)}
       onApplyPreset={applyPreset}
+      onOpenLayoutPresets={() => setLayoutPresetsOpen(true)}
       onToggleZoom={() => toggleZoomPane(focusedPaneId)}
       onToggleSshCollapsed={toggleSshCollapsed}
       onToggleSftpCollapsed={toggleSftpCollapsed}
@@ -1333,6 +1403,17 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
       batchConflicts={batchConflicts}
       onCancelBatchConflicts={() => { batchUpload.cancel(); setBatchConflicts(null); }}
       onConfirmBatchConflicts={() => { setBatchConflicts(null); void batchUpload.confirmAll(); }}
+    />
+    <LayoutPresetModal
+      open={layoutPresetsOpen}
+      currentTree={paneTree}
+      hosts={sshHosts}
+      presets={savedPresets}
+      onApplyBuiltIn={(preset) => { applyPreset(preset); setLayoutPresetsOpen(false); }}
+      onApplySaved={applySavedLayoutPreset}
+      onSaveCurrent={saveCurrentLayoutPreset}
+      onDeleteSaved={deleteSavedLayoutPreset}
+      onClose={() => setLayoutPresetsOpen(false)}
     />
   </section>;
 }

@@ -331,3 +331,45 @@ export function splitPaneAtEdge(
     b: before ? existing : added,
   });
 }
+
+/** Where a drag landed on a pane box: one of the four edges, or the center for a plain swap. */
+export type DropZone = DropEdge | 'center';
+
+/** Like detectDropEdge, but an (allowCenter) drop inside the middle 50% box returns 'center'. */
+export function detectDropZone(relX: number, relY: number, allowCenter: boolean): DropZone {
+  const x = Math.min(1, Math.max(0, relX));
+  const y = Math.min(1, Math.max(0, relY));
+  if (allowCenter && x >= 0.25 && x <= 0.75 && y >= 0.25 && y <= 0.75) return 'center';
+  return detectDropEdge(x, y);
+}
+
+/** Swap the two leaves (paneId + hostId) while keeping every split and ratio untouched. */
+export function swapPanes(node: PaneNode, paneIdA: string, paneIdB: string): PaneNode {
+  if (paneIdA === paneIdB) return node;
+  const a = findPane(node, paneIdA);
+  const b = findPane(node, paneIdB);
+  if (!a || !b) return node;
+  const swap = (part: PaneNode): PaneNode => {
+    if (part.kind === 'leaf') {
+      if (part.paneId === paneIdA) return { kind: 'leaf', paneId: b.paneId, hostId: b.hostId };
+      if (part.paneId === paneIdB) return { kind: 'leaf', paneId: a.paneId, hostId: a.hostId };
+      return part;
+    }
+    return { ...part, a: swap(part.a), b: swap(part.b) };
+  };
+  return swap(node);
+}
+
+/**
+ * Detach `sourcePaneId` and re-attach it along `edge` of `targetPaneId`, without
+ * closing its live session (the leaf keeps its paneId and hostId). The source is
+ * removed first so a full tree can still absorb the moved pane into its own slot.
+ */
+export function movePaneToEdge(node: PaneNode, sourcePaneId: string, targetPaneId: string, edge: DropEdge, splitId: string): PaneNode {
+  if (sourcePaneId === targetPaneId || countPanes(node) <= 1) return node;
+  const src = findPane(node, sourcePaneId);
+  const dst = findPane(node, targetPaneId);
+  if (!src || !dst) return node;
+  const reduced = removeLeaf(node, sourcePaneId);
+  return splitPaneAtEdge(reduced, targetPaneId, edge, src.paneId, src.hostId, splitId, MAX_TERMINAL_PANES + 1);
+}

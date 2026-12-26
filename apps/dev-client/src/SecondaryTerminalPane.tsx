@@ -1,7 +1,7 @@
 // Independent secondary terminal: its own SSH session (for the same or any other
 // saved SSH host), hosted inside a stable portal container so splitting/closing
 // sibling panes never remounts xterm or interrupts the SSH session.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -10,6 +10,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import type { Host } from '@remotedeck/types';
 import type { RemoteDeckClient } from '@remotedeck/client-sdk';
 import type { SplitDirection } from './pane-tree.js';
+import { PANE_DRAG_MIME } from './TerminalSplitTree.js';
 import { terminalTheme } from './theme.js';
 import { createResizeController, type ResizeController } from './terminal-controller.js';
 import { adoptSocket, closeSocketRef } from './socket-slot.js';
@@ -20,6 +21,7 @@ import { classifyClose, isSessionGoneError, isTerminalSessionState } from './rec
 import { describeError } from './error-text.js';
 
 export interface SecondaryTerminalPaneProps {
+  paneId: string;
   host: Host;
   hosts: readonly Host[];
   client: RemoteDeckClient;
@@ -43,6 +45,7 @@ export interface SecondaryTerminalPaneProps {
 const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 export function SecondaryTerminalPane({
+  paneId,
   host,
   hosts,
   client,
@@ -175,8 +178,16 @@ export function SecondaryTerminalPane({
     if (focused && focusSignal > 0) termRef.current?.focus();
   }, [focused, focusSignal]);
 
+  // Drag the header to rearrange this pane (swap on center drop, re-split on edge drop).
+  const startPaneDrag = (event: ReactDragEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement | null)?.closest('button, select, input, a')) { event.preventDefault(); return; }
+    event.dataTransfer.setData(PANE_DRAG_MIME, paneId);
+    event.dataTransfer.setData('text/plain', paneId);
+    event.dataTransfer.effectAllowed = 'move';
+  };
+
   return <div className="rd-term-subpane" data-focused={focused || undefined} onPointerDown={onFocus}>
-    <div className="rd-term-subhead">
+    <div className="rd-term-subhead" draggable title="드래그해 다른 패인과 위치 바꾸기 또는 재분할" onDragStart={startPaneDrag}>
       {unread && <span className="rd-pane-unread-dot" role="img" aria-label="새 출력 있음" title="새 출력 있음" />}
       {hosts.length > 1
         ? <select className="rd-pane-host-select" aria-label="패인 호스트 선택" value={host.id} onPointerDown={(e) => e.stopPropagation()} onChange={(e) => onChangeHost(e.target.value)}>{hosts.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>

@@ -483,6 +483,21 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-credential-fields .span-2 { grid-column: 1 / -1; }
 .rd-conflict-list { max-height: 160px; overflow: auto; margin: 6px 0 0; padding-left: 20px; color: var(--rd-muted); font-size: 12px; }
 
+/* Layout preset modal (save/restore workspace pane trees). */
+.rd-preset-title { margin: 0 0 12px; color: var(--rd-fg-strong); font-size: 15px; }
+.rd-preset-builtins { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+.rd-preset-save { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 14px; }
+.rd-preset-current { flex: 0 0 auto; color: var(--rd-muted); font-size: 12px; }
+.rd-preset-save input { flex: 1 1 160px; min-width: 0; }
+.rd-preset-error { flex: 1 0 100%; margin: 0; color: var(--rd-danger); font-size: 12px; }
+.rd-preset-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rd-preset-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--rd-border); border-radius: 8px; background: var(--rd-panel-2); }
+.rd-preset-item-info { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.rd-preset-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-fg-strong); font-weight: 600; font-size: 12px; }
+.rd-preset-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-muted); font-size: 11px; }
+.rd-preset-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 5px; }
+.rd-preset-empty { margin: 0; color: var(--rd-muted); font-size: 12px; }
+
 /* Glass fallbacks (2026-12-20): without backdrop-filter, and under
    prefers-reduced-transparency, the glass chrome, inputs, modals and context
    menu fall back to solid token surfaces instead of translucency. */
@@ -600,6 +615,7 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-pane-drop-preview[data-edge="right"] { inset: 4px 4px 4px 50%; }
 .rd-pane-drop-preview[data-edge="top"] { inset: 4px 4px 50% 4px; }
 .rd-pane-drop-preview[data-edge="bottom"] { inset: 50% 4px 4px 4px; }
+.rd-pane-drop-preview[data-edge="center"] { inset: 10px; }
 .rd-pane-host { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; width: 100%; height: 100%; }
 .rd-pane-parking { display: none; }
 .rd-term-split-divider { flex: 0 0 6px; width: 6px; cursor: col-resize; background: var(--rd-divider); border-inline: 1px solid var(--rd-border); touch-action: none; }
@@ -616,6 +632,8 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-term-subhead-status { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-term-subhead-status[data-tone="error"] { color: var(--rd-danger); }
 .rd-term-subhead .rd-font-btn { flex: 0 0 auto; min-height: 20px; min-width: 0; padding: 0 6px; font-size: 10px; }
+.rd-term-subhead[draggable="true"] { cursor: grab; }
+.rd-term-subhead[draggable="true"]:active { cursor: grabbing; }
 .rd-pane-host-select { flex: 0 1 160px; min-width: 0; min-height: 20px; height: 20px; padding: 0 6px; border: 1px solid var(--rd-border); border-radius: 5px; background: var(--rd-panel-2); color: var(--rd-fg-strong); font-size: 11px; font-weight: 600; box-shadow: none; }
 .rd-pane-unread-dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--rd-ok); box-shadow: 0 0 4px color-mix(in srgb, var(--rd-ok) 60%, transparent); }
 
