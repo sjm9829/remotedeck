@@ -1,12 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import type { PaneNode, PaneSplit } from './pane-tree.js';
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { detectDropEdge, type DropEdge, type PaneNode, type PaneSplit } from './pane-tree.js';
 import { clampTermSplitRatio, resizeTermSplitWithKey } from './terminal-split.js';
+
+export const HOST_DRAG_MIME = 'text/x-remotedeck-host';
 
 export interface TerminalSplitTreeProps {
   node: PaneNode;
   zoomedPaneId: string | null;
   attachSlot: (paneId: string, slotEl: HTMLDivElement | null) => void;
   onResizeSplit: (splitId: string, ratio: number) => void;
+  onDropHost?: (targetPaneId: string, hostId: string, edge: DropEdge) => void;
 }
 
 const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -19,28 +22,67 @@ const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : use
 function LeafSlot({
   paneId,
   attachSlot,
+  onDropHost,
 }: {
   paneId: string;
   attachSlot: (paneId: string, slotEl: HTMLDivElement | null) => void;
+  onDropHost?: (targetPaneId: string, hostId: string, edge: DropEdge) => void;
 }) {
   const slotRef = useRef<HTMLDivElement | null>(null);
+  const [dropEdge, setDropEdge] = useState<DropEdge | null>(null);
   useIsoLayoutEffect(() => {
     const el = slotRef.current;
     if (!el) return;
     attachSlot(paneId, el);
     return () => attachSlot(paneId, null);
   }, [paneId, attachSlot]);
-  return <div className="rd-pane-slot" data-pane-id={paneId} ref={slotRef} />;
+
+  const carriesHost = (event: ReactDragEvent<HTMLDivElement>) =>
+    Boolean(onDropHost) && Array.from(event.dataTransfer?.types ?? []).includes(HOST_DRAG_MIME);
+
+  const onDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!carriesHost(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const edge = detectDropEdge((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
+    setDropEdge((current) => (current === edge ? current : edge));
+  };
+
+  const onDragLeave = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropEdge(null);
+  };
+
+  const onDrop = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!onDropHost) return;
+    const hostId = event.dataTransfer?.getData(HOST_DRAG_MIME);
+    if (!hostId) { setDropEdge(null); return; }
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = event.currentTarget.getBoundingClientRect();
+    const edge = rect.width && rect.height
+      ? detectDropEdge((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height)
+      : (dropEdge ?? 'right');
+    setDropEdge(null);
+    onDropHost(paneId, hostId, edge);
+  };
+
+  return <div className="rd-pane-slot" data-pane-id={paneId} ref={slotRef} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+    {dropEdge && <div className="rd-pane-drop-preview" data-edge={dropEdge} aria-hidden="true" />}
+  </div>;
 }
 
 function SplitBranch({
   split,
   attachSlot,
   onResizeSplit,
+  onDropHost,
 }: {
   split: PaneSplit;
   attachSlot: (paneId: string, slotEl: HTMLDivElement | null) => void;
   onResizeSplit: (splitId: string, ratio: number) => void;
+  onDropHost?: (targetPaneId: string, hostId: string, edge: DropEdge) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ pointerId: number; start: number; span: number; startRatio: number } | null>(null);
@@ -79,7 +121,7 @@ function SplitBranch({
 
   return <div className="rd-term-split" data-split={split.dir} ref={containerRef}>
     <div className="rd-term-split-branch" style={{ flexGrow: split.ratio, flexBasis: 0 }}>
-      <TreeNode node={split.a} attachSlot={attachSlot} onResizeSplit={onResizeSplit} />
+      <TreeNode node={split.a} attachSlot={attachSlot} onResizeSplit={onResizeSplit} onDropHost={onDropHost} />
     </div>
     <div
       className="rd-term-split-divider"
@@ -97,7 +139,7 @@ function SplitBranch({
       onKeyDown={onKeyDown}
     />
     <div className="rd-term-split-branch" style={{ flexGrow: 1 - split.ratio, flexBasis: 0 }}>
-      <TreeNode node={split.b} attachSlot={attachSlot} onResizeSplit={onResizeSplit} />
+      <TreeNode node={split.b} attachSlot={attachSlot} onResizeSplit={onResizeSplit} onDropHost={onDropHost} />
     </div>
   </div>;
 }
@@ -106,25 +148,27 @@ function TreeNode({
   node,
   attachSlot,
   onResizeSplit,
+  onDropHost,
 }: {
   node: PaneNode;
   attachSlot: (paneId: string, slotEl: HTMLDivElement | null) => void;
   onResizeSplit: (splitId: string, ratio: number) => void;
+  onDropHost?: (targetPaneId: string, hostId: string, edge: DropEdge) => void;
 }) {
   if (node.kind === 'leaf') {
-    return <LeafSlot key={node.paneId} paneId={node.paneId} attachSlot={attachSlot} />;
+    return <LeafSlot key={node.paneId} paneId={node.paneId} attachSlot={attachSlot} onDropHost={onDropHost} />;
   }
-  return <SplitBranch key={node.id} split={node} attachSlot={attachSlot} onResizeSplit={onResizeSplit} />;
+  return <SplitBranch key={node.id} split={node} attachSlot={attachSlot} onResizeSplit={onResizeSplit} onDropHost={onDropHost} />;
 }
 
 /** Pure layout tree for N-pane terminal tiling; actual terminal instances stay flat via portals. */
-export function TerminalSplitTree({ node, zoomedPaneId, attachSlot, onResizeSplit }: TerminalSplitTreeProps) {
+export function TerminalSplitTree({ node, zoomedPaneId, attachSlot, onResizeSplit, onDropHost }: TerminalSplitTreeProps) {
   if (zoomedPaneId !== null) {
     return <div className="rd-term-split" data-split="zoom">
-      <LeafSlot key={`zoom:${zoomedPaneId}`} paneId={zoomedPaneId} attachSlot={attachSlot} />
+      <LeafSlot key={`zoom:${zoomedPaneId}`} paneId={zoomedPaneId} attachSlot={attachSlot} onDropHost={onDropHost} />
     </div>;
   }
   return <div className="rd-term-split" data-split={node.kind === 'leaf' ? 'none' : node.dir}>
-    <TreeNode node={node} attachSlot={attachSlot} onResizeSplit={onResizeSplit} />
+    <TreeNode node={node} attachSlot={attachSlot} onResizeSplit={onResizeSplit} onDropHost={onDropHost} />
   </div>;
 }

@@ -32,7 +32,7 @@ import { DEFAULT_SFTP_WIDTH, MIN_SFTP_WIDTH, canDockRight, clampSftpWidth, effec
 import { IconClose } from './icons.js';
 import { RECONNECT_LABELS, terminalOverlay, type SshUiState } from './terminal-overlay.js';
 import { DEFAULT_SPLIT, clampSplit, otherSide, planBulkMove, planMove, resizeSplitWithKey, type PaneSide } from './dual-pane.js';
-import { MAX_TERMINAL_PANES, PRIMARY_PANE_ID, applyLayoutPreset, closePane, collectLeaves, createSinglePaneTree, findAdjacentPane, maxPaneSeq, setPaneHost, setSplitRatio, splitPane, type FocusDirection, type LayoutPreset, type PaneNode, type SplitDirection } from './pane-tree.js';
+import { MAX_TERMINAL_PANES, PRIMARY_PANE_ID, applyLayoutPreset, closePane, collectLeaves, createSinglePaneTree, findAdjacentPane, maxPaneSeq, setPaneHost, setSplitRatio, splitPane, splitPaneAtEdge, type DropEdge, type FocusDirection, type LayoutPreset, type PaneNode, type SplitDirection } from './pane-tree.js';
 import { TerminalSplitTree } from './TerminalSplitTree.js';
 import { SecondaryTerminalPane } from './SecondaryTerminalPane.js';
 import { createSftpUnmountCleanup } from './sftp-cleanup.js';
@@ -255,6 +255,8 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
   const paneSendersRef = useRef<Map<string, (data: string) => boolean>>(new Map());
   const leaves = useMemo(() => collectLeaves(paneTree), [paneTree]);
   const paneCount = leaves.length;
+  const countPanesFromRef = useRef(paneCount);
+  countPanesFromRef.current = paneCount;
   const canSplitMore = paneCount < MAX_TERMINAL_PANES;
   const focusPane = useCallback((paneId: string) => {
     setFocusedPaneId(paneId);
@@ -354,6 +356,30 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
   const resizeTreeSplit = useCallback((splitId: string, ratio: number) => {
     setPaneTree((current) => setSplitRatio(current, splitId, ratio));
   }, []);
+  const dropHostOnPane = useCallback((targetPaneId: string, hostId: string, edge: DropEdge) => {
+    const targetHost = sshHosts.find((item) => item.id === hostId);
+    if (!targetHost) {
+      notifyRef.current('SSH 호스트만 터미널 패인으로 분할할 수 있습니다');
+      return;
+    }
+    if (countPanesFromRef.current >= MAX_TERMINAL_PANES) {
+      notifyRef.current(`최대 ${MAX_TERMINAL_PANES}개 패인까지만 분할할 수 있습니다`);
+      return;
+    }
+    paneSeqRef.current += 1;
+    const seq = paneSeqRef.current;
+    const newPaneId = `pane-${seq}`;
+    const splitId = `split-${seq}`;
+    setPaneTree((current) => {
+      const next = splitPaneAtEdge(current, targetPaneId, edge, newPaneId, targetHost.id, splitId);
+      if (next !== current) {
+        focusPane(newPaneId);
+        setZoomedPaneId(null);
+      }
+      return next;
+    });
+    notifyRef.current(`분할 추가 · ${targetHost.name}`);
+  }, [focusPane, sshHosts]);
   const uploadTarget = useRef<{ side: PaneSide; dir: string }>({ side: 'a', dir: '' });
   const sortedB = useMemo(() => sortEntries(bFiles, sortKey, sortDir), [bFiles, sortKey, sortDir]);
   // What the list actually shows after the hidden toggle and the name filter: selection,
@@ -1179,7 +1205,7 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
   const termStageBody = primaryHostDiv === null
     ? <div className="rd-term-split" data-split="none">{primaryContent}</div>
     : <>
-      <TerminalSplitTree node={paneTree} zoomedPaneId={zoomedPaneId} attachSlot={attachSlot} onResizeSplit={resizeTreeSplit} />
+      <TerminalSplitTree node={paneTree} zoomedPaneId={zoomedPaneId} attachSlot={attachSlot} onResizeSplit={resizeTreeSplit} onDropHost={dropHostOnPane} />
       <div className="rd-pane-parking" ref={parkingRef} hidden />
       {createPortal(primaryContent, primaryHostDiv, PRIMARY_PANE_ID)}
       {leaves.filter((leaf) => leaf.paneId !== PRIMARY_PANE_ID).map((leaf) => {

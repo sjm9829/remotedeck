@@ -285,3 +285,49 @@ export function maxPaneSeq(node: PaneNode): number {
   walk(node);
   return max;
 }
+
+export type DropEdge = 'left' | 'right' | 'top' | 'bottom';
+
+/** Pick the closest edge of a unit pane box for a drop at normalized (relX, relY) in [0, 1]. */
+export function detectDropEdge(relX: number, relY: number): DropEdge {
+  const x = Math.min(1, Math.max(0, relX));
+  const y = Math.min(1, Math.max(0, relY));
+  const dRight = 1 - x;
+  const dLeft = x;
+  const dBottom = 1 - y;
+  const dTop = y;
+  const min = Math.min(dRight, dLeft, dBottom, dTop);
+  if (min === dRight) return 'right';
+  if (min === dLeft) return 'left';
+  if (min === dBottom) return 'bottom';
+  return 'top';
+}
+
+/**
+ * Split `targetPaneId` along any of its four edges (`left` / `right` / `top` / `bottom`).
+ * Dropping on `left` or `top` places the new pane first (`a`); `right` or `bottom` places it second (`b`).
+ */
+export function splitPaneAtEdge(
+  node: PaneNode,
+  targetPaneId: string,
+  edge: DropEdge,
+  newPaneId: string,
+  newHostId: string,
+  splitId: string,
+  maxPanes: number = MAX_TERMINAL_PANES,
+): PaneNode {
+  const target = findPane(node, targetPaneId);
+  if (!target || countPanes(node) >= maxPanes) return node;
+  const dir: SplitDirection = edge === 'left' || edge === 'right' ? 'horizontal' : 'vertical';
+  const existing: PaneLeaf = { kind: 'leaf', paneId: target.paneId, hostId: target.hostId };
+  const added: PaneLeaf = { kind: 'leaf', paneId: newPaneId, hostId: newHostId };
+  const before = edge === 'left' || edge === 'top';
+  return replaceLeaf(node, targetPaneId, {
+    kind: 'split',
+    id: splitId,
+    dir,
+    ratio: DEFAULT_TERM_SPLIT_RATIO,
+    a: before ? added : existing,
+    b: before ? existing : added,
+  });
+}
