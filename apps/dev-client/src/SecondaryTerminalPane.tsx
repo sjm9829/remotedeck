@@ -1,6 +1,6 @@
-// Independent secondary terminal: its own SSH session for the same host, hosted
-// inside a stable portal container so splitting/closing sibling panes never
-// remounts xterm or interrupts the SSH session.
+// Independent secondary terminal: its own SSH session (for the same or any other
+// saved SSH host), hosted inside a stable portal container so splitting/closing
+// sibling panes never remounts xterm or interrupts the SSH session.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -21,15 +21,20 @@ import { describeError } from './error-text.js';
 
 export interface SecondaryTerminalPaneProps {
   host: Host;
+  hosts: readonly Host[];
   client: RemoteDeckClient;
   active: boolean;
   fontSize: number;
   focused: boolean;
+  unread: boolean;
   zoomed: boolean;
   canSplit: boolean;
   focusSignal: number;
   resizeSignal: number;
   onFocus: () => void;
+  onActivity: () => void;
+  onChangeHost: (hostId: string) => void;
+  onRegisterSender: (sender: ((data: string) => boolean) | null) => void;
   onSplit: (dir: SplitDirection) => void;
   onToggleZoom: () => void;
   onClose: () => void;
@@ -39,15 +44,20 @@ const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : use
 
 export function SecondaryTerminalPane({
   host,
+  hosts,
   client,
   active,
   fontSize,
   focused,
+  unread,
   zoomed,
   canSplit,
   focusSignal,
   resizeSignal,
   onFocus,
+  onActivity,
+  onChangeHost,
+  onRegisterSender,
   onSplit,
   onToggleZoom,
   onClose,
@@ -58,18 +68,23 @@ export function SecondaryTerminalPane({
   const wsRef = useRef<WebSocket | null>(null);
   const sessionIdRef = useRef('');
   const closedSessionIdsRef = useRef(new Set<string>());
+  const focusedRef = useRef(focused);
+  focusedRef.current = focused;
+  const onActivityRef = useRef(onActivity);
+  onActivityRef.current = onActivity;
+  const hostIdRef = useRef(host.id);
   const [status, setStatus] = useState('연결 중…');
   const [failed, setFailed] = useState(false);
 
-  const connectRef = useRef<() => Promise<void>>(async () => undefined);
-  connectRef.current = async () => {
+  const connectRef = useRef<(targetHostId?: string) => Promise<void>>(async () => undefined);
+  connectRef.current = async (targetHostId = host.id) => {
     closeSocketRef(wsRef);
     setFailed(false);
     setStatus('연결 중…');
     try {
       const previous = sessionIdRef.current;
       if (previous) { closeRemoteSessionOnce(previous, closedSessionIdsRef.current, (id) => client.closeSession(id)); sessionIdRef.current = ''; }
-      const created = await client.createSession({ hostId: host.id });
+      const created = await client.createSession({ hostId: targetHostId });
       sessionIdRef.current = created.id;
       if (created.requiresTrust) {
         setFailed(true);
@@ -85,7 +100,12 @@ export function SecondaryTerminalPane({
       socket.onmessage = (event) => {
         try {
           const message = JSON.parse(event.data);
-          if (message.type === 'output' || message.type === 'scrollback') termRef.current?.write(message.data.data);
+          if (message.type === 'output') {
+            termRef.current?.write(message.data.data);
+            if (!focusedRef.current) onActivityRef.current();
+          } else if (message.type === 'scrollback') {
+            termRef.current?.write(message.data.data);
+          }
           if (message.type === 'status' && isTerminalSessionState(message.data.status)) { setFailed(false); setStatus('종료됨'); sessionIdRef.current = ''; }
         } catch { /* ignore */ }
       };
@@ -104,6 +124,19 @@ export function SecondaryTerminalPane({
 
   useEffect(() => createSshUnmountCleanup(client, () => sessionIdRef.current, () => closeSocketRef(wsRef), closedSessionIdsRef.current), [client]);
 
+  const onRegisterSenderRef = useRef(onRegisterSender);
+  onRegisterSenderRef.current = onRegisterSender;
+  useEffect(() => {
+    onRegisterSenderRef.current((data: string) => {
+      const socket = wsRef.current;
+      if (socket?.readyState !== WebSocket.OPEN) return false;
+      socket.send(JSON.stringify({ type: 'input', data: { data } }));
+      termRef.current?.focus();
+      return true;
+    });
+    return () => onRegisterSenderRef.current(null);
+  }, []);
+
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return;
@@ -120,9 +153,17 @@ export function SecondaryTerminalPane({
     controller.fitNow();
     termRef.current = terminal;
     ctrlRef.current = controller;
-    void connectRef.current();
+    hostIdRef.current = host.id;
+    void connectRef.current(host.id);
     return () => { controller.dispose(); closeSocketRef(wsRef); terminal.dispose(); termRef.current = null; ctrlRef.current = null; };
   }, []);
+
+  // Switching this pane to another SSH host reconnects cleanly inside the same xterm.
+  useEffect(() => {
+    if (hostIdRef.current === host.id) return;
+    hostIdRef.current = host.id;
+    void connectRef.current(host.id);
+  }, [host.id]);
 
   useIsoLayoutEffect(() => {
     const terminal = termRef.current;
@@ -136,9 +177,12 @@ export function SecondaryTerminalPane({
 
   return <div className="rd-term-subpane" data-focused={focused || undefined} onPointerDown={onFocus}>
     <div className="rd-term-subhead">
-      <span className="rd-term-subhead-title">{host.name}</span>
+      {unread && <span className="rd-pane-unread-dot" role="img" aria-label="새 출력 있음" title="새 출력 있음" />}
+      {hosts.length > 1
+        ? <select className="rd-pane-host-select" aria-label="패인 호스트 선택" value={host.id} onPointerDown={(e) => e.stopPropagation()} onChange={(e) => onChangeHost(e.target.value)}>{hosts.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>
+        : <span className="rd-term-subhead-title">{host.name}</span>}
       <span className="rd-term-subhead-status" data-tone={failed ? 'error' : undefined} aria-live="polite">{status}</span>
-      {failed && <button type="button" className="rd-font-btn" onClick={() => { void connectRef.current(); }}>다시 연결</button>}
+      {failed && <button type="button" className="rd-font-btn" onClick={() => { void connectRef.current(host.id); }}>다시 연결</button>}
       <button type="button" className="rd-font-btn" disabled={!canSplit} title="이 패인 좌우 분할 (Alt+Shift+D)" onClick={() => onSplit('horizontal')}>좌우</button>
       <button type="button" className="rd-font-btn" disabled={!canSplit} title="이 패인 상하 분할 (Alt+Shift+E)" onClick={() => onSplit('vertical')}>상하</button>
       <button type="button" className="rd-font-btn" aria-pressed={zoomed} title="최대화 토글 (Alt+Shift+Z)" onClick={onToggleZoom}>{zoomed ? '복원' : '줌'}</button>

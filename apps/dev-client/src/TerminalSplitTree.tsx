@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { PaneNode, PaneSplit } from './pane-tree.js';
 import { clampTermSplitRatio, resizeTermSplitWithKey } from './terminal-split.js';
 
@@ -7,6 +7,30 @@ export interface TerminalSplitTreeProps {
   zoomedPaneId: string | null;
   attachSlot: (paneId: string, slotEl: HTMLDivElement | null) => void;
   onResizeSplit: (splitId: string, ratio: number) => void;
+}
+
+const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+/**
+ * Stable slot wrapper for one pane. Using an effect instead of an inline callback
+ * ref ensures parent re-renders (e.g. 5s metrics polling) never detach the portal
+ * host div into the hidden parking container and blur xterm's focused textarea.
+ */
+function LeafSlot({
+  paneId,
+  attachSlot,
+}: {
+  paneId: string;
+  attachSlot: (paneId: string, slotEl: HTMLDivElement | null) => void;
+}) {
+  const slotRef = useRef<HTMLDivElement | null>(null);
+  useIsoLayoutEffect(() => {
+    const el = slotRef.current;
+    if (!el) return;
+    attachSlot(paneId, el);
+    return () => attachSlot(paneId, null);
+  }, [paneId, attachSlot]);
+  return <div className="rd-pane-slot" data-pane-id={paneId} ref={slotRef} />;
 }
 
 function SplitBranch({
@@ -88,16 +112,16 @@ function TreeNode({
   onResizeSplit: (splitId: string, ratio: number) => void;
 }) {
   if (node.kind === 'leaf') {
-    return <div className="rd-pane-slot" data-pane-id={node.paneId} ref={(el) => attachSlot(node.paneId, el)} />;
+    return <LeafSlot key={node.paneId} paneId={node.paneId} attachSlot={attachSlot} />;
   }
-  return <SplitBranch split={node} attachSlot={attachSlot} onResizeSplit={onResizeSplit} />;
+  return <SplitBranch key={node.id} split={node} attachSlot={attachSlot} onResizeSplit={onResizeSplit} />;
 }
 
 /** Pure layout tree for N-pane terminal tiling; actual terminal instances stay flat via portals. */
 export function TerminalSplitTree({ node, zoomedPaneId, attachSlot, onResizeSplit }: TerminalSplitTreeProps) {
   if (zoomedPaneId !== null) {
     return <div className="rd-term-split" data-split="zoom">
-      <div className="rd-pane-slot" data-pane-id={zoomedPaneId} ref={(el) => attachSlot(zoomedPaneId, el)} />
+      <LeafSlot key={`zoom:${zoomedPaneId}`} paneId={zoomedPaneId} attachSlot={attachSlot} />
     </div>;
   }
   return <div className="rd-term-split" data-split={node.kind === 'leaf' ? 'none' : node.dir}>

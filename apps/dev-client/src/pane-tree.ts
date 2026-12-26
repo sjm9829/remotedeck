@@ -187,3 +187,101 @@ export function findAdjacentPane(
   }
   return best ? best.paneId : null;
 }
+
+/** Switch the target leaf to another hostId. Returns the same reference when unchanged. */
+export function setPaneHost(node: PaneNode, paneId: string, hostId: string): PaneNode {
+  if (node.kind === 'leaf') {
+    if (node.paneId !== paneId || node.hostId === hostId) return node;
+    return { ...node, hostId };
+  }
+  const a = setPaneHost(node.a, paneId, hostId);
+  const b = setPaneHost(node.b, paneId, hostId);
+  return a === node.a && b === node.b ? node : { ...node, a, b };
+}
+
+export type LayoutPreset = 'single' | 'columns2' | 'grid2x2';
+
+/**
+ * Rebuild the tree into a named preset while reusing the primary leaf and as many
+ * existing secondary leaves (in order) as fit, so live sessions survive preset switches.
+ */
+export function applyLayoutPreset(
+  current: PaneNode,
+  preset: LayoutPreset,
+  defaultHostId: string,
+  nextIds: () => { paneId: string; splitId: string },
+): PaneNode {
+  const existing = collectLeaves(current);
+  const primary = existing.find((leaf) => leaf.paneId === PRIMARY_PANE_ID) ?? createSinglePaneTree(defaultHostId);
+  const extras = existing.filter((leaf) => leaf.paneId !== PRIMARY_PANE_ID);
+  const pick = (index: number): { leaf: PaneLeaf; splitId: string } => {
+    const ids = nextIds();
+    const reused = extras[index];
+    return {
+      leaf: reused ? { kind: 'leaf', paneId: reused.paneId, hostId: reused.hostId } : { kind: 'leaf', paneId: ids.paneId, hostId: defaultHostId },
+      splitId: ids.splitId,
+    };
+  };
+  if (preset === 'single') return primary;
+  if (preset === 'columns2') {
+    const right = pick(0);
+    return { kind: 'split', id: right.splitId, dir: 'horizontal', ratio: DEFAULT_TERM_SPLIT_RATIO, a: primary, b: right.leaf };
+  }
+  const p2 = pick(0);
+  const p3 = pick(1);
+  const p4 = pick(2);
+  const rootSplitId = nextIds().splitId;
+  return {
+    kind: 'split',
+    id: rootSplitId,
+    dir: 'vertical',
+    ratio: DEFAULT_TERM_SPLIT_RATIO,
+    a: { kind: 'split', id: p2.splitId, dir: 'horizontal', ratio: DEFAULT_TERM_SPLIT_RATIO, a: primary, b: p2.leaf },
+    b: { kind: 'split', id: p4.splitId, dir: 'horizontal', ratio: DEFAULT_TERM_SPLIT_RATIO, a: p3.leaf, b: p4.leaf },
+  };
+}
+
+/** Validate and clamp a persisted BSP tree from sessionStorage; returns undefined if invalid. */
+export function sanitizePaneNode(value: unknown, maxPanes: number = MAX_TERMINAL_PANES): PaneNode | undefined {
+  const seen = new Set<string>();
+  const parse = (raw: unknown): PaneNode | undefined => {
+    if (!raw || typeof raw !== 'object') return undefined;
+    const v = raw as Record<string, unknown>;
+    if (v.kind === 'leaf') {
+      if (typeof v.paneId !== 'string' || v.paneId === '' || typeof v.hostId !== 'string' || v.hostId === '') return undefined;
+      if (seen.has(v.paneId) || seen.size >= maxPanes) return undefined;
+      seen.add(v.paneId);
+      return { kind: 'leaf', paneId: v.paneId, hostId: v.hostId };
+    }
+    if (v.kind === 'split') {
+      if (typeof v.id !== 'string' || v.id === '' || (v.dir !== 'horizontal' && v.dir !== 'vertical')) return undefined;
+      const a = parse(v.a);
+      const b = parse(v.b);
+      if (!a || !b) return undefined;
+      const ratio = typeof v.ratio === 'number' ? clampTermSplitRatio(v.ratio) : DEFAULT_TERM_SPLIT_RATIO;
+      return { kind: 'split', id: v.id, dir: v.dir, ratio, a, b };
+    }
+    return undefined;
+  };
+  const node = parse(value);
+  if (!node || !seen.has(PRIMARY_PANE_ID)) return undefined;
+  return node;
+}
+
+/** Highest numeric suffix in `pane-<n>` / `split-<n>` ids so newly generated ids never collide. */
+export function maxPaneSeq(node: PaneNode): number {
+  let max = 1;
+  const walk = (n: PaneNode): void => {
+    if (n.kind === 'leaf') {
+      const m = /^pane-(\d+)$/.exec(n.paneId);
+      if (m) max = Math.max(max, Number(m[1]));
+      return;
+    }
+    const m = /^split-(\d+)$/.exec(n.id);
+    if (m) max = Math.max(max, Number(m[1]));
+    walk(n.a);
+    walk(n.b);
+  };
+  walk(node);
+  return max;
+}

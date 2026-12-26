@@ -608,6 +608,8 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-term-subhead-status { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-term-subhead-status[data-tone="error"] { color: var(--rd-danger); }
 .rd-term-subhead .rd-font-btn { flex: 0 0 auto; min-height: 20px; min-width: 0; padding: 0 6px; font-size: 10px; }
+.rd-pane-host-select { flex: 0 1 160px; min-width: 0; min-height: 20px; height: 20px; padding: 0 6px; border: 1px solid var(--rd-border); border-radius: 5px; background: var(--rd-panel-2); color: var(--rd-fg-strong); font-size: 11px; font-weight: 600; box-shadow: none; }
+.rd-pane-unread-dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--rd-ok); box-shadow: 0 0 4px color-mix(in srgb, var(--rd-ok) 60%, transparent); }
 
 /* ---- SVG symbol alignment (icons swapped in for text glyphs) ---- */
 .rd-search > span, .rd-session-tab .close, .rd-host-new-tab, .rd-host-edit, .rd-host-warn, .rd-folder-chevron { display: inline-grid; place-items: center; }

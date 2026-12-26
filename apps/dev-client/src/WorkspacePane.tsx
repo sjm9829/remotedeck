@@ -32,7 +32,7 @@ import { DEFAULT_SFTP_WIDTH, MIN_SFTP_WIDTH, canDockRight, clampSftpWidth, effec
 import { IconClose } from './icons.js';
 import { RECONNECT_LABELS, terminalOverlay, type SshUiState } from './terminal-overlay.js';
 import { DEFAULT_SPLIT, clampSplit, otherSide, planBulkMove, planMove, resizeSplitWithKey, type PaneSide } from './dual-pane.js';
-import { MAX_TERMINAL_PANES, PRIMARY_PANE_ID, closePane, collectLeaves, createSinglePaneTree, findAdjacentPane, setSplitRatio, splitPane, type FocusDirection, type PaneNode, type SplitDirection } from './pane-tree.js';
+import { MAX_TERMINAL_PANES, PRIMARY_PANE_ID, applyLayoutPreset, closePane, collectLeaves, createSinglePaneTree, findAdjacentPane, maxPaneSeq, setPaneHost, setSplitRatio, splitPane, type FocusDirection, type LayoutPreset, type PaneNode, type SplitDirection } from './pane-tree.js';
 import { TerminalSplitTree } from './TerminalSplitTree.js';
 import { SecondaryTerminalPane } from './SecondaryTerminalPane.js';
 import { createSftpUnmountCleanup } from './sftp-cleanup.js';
@@ -73,7 +73,7 @@ export function reconnectLabel(state: SshUiState): string | null {
   return null;
 }
 
-export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId, fontSize = 14, onFontStep, containerWidth = 0, isMobile = false }: { tab: WorkspaceTab; host: Host; client: RemoteDeckClient; active: boolean; fontSize?: number; onFontStep?: (delta: number) => void; containerWidth?: number; isMobile?: boolean; onStatus?: (tabId: string, status: 'idle' | 'connecting' | 'connected' | 'error') => void; onSessionId?: (tabId: string, sessionId: string | null) => void }) {
+export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSessionId, fontSize = 14, onFontStep, containerWidth = 0, isMobile = false }: { tab: WorkspaceTab; host: Host; hosts?: readonly Host[]; client: RemoteDeckClient; active: boolean; fontSize?: number; onFontStep?: (delta: number) => void; containerWidth?: number; isMobile?: boolean; onStatus?: (tabId: string, status: 'idle' | 'connecting' | 'connected' | 'error') => void; onSessionId?: (tabId: string, sessionId: string | null) => void }) {
   // Pane layout survives a re-mount (Workbench page switch, reload): read once per tab.
   const savedPaneRef = useRef<PersistedPane | null>(null);
   if (savedPaneRef.current === null) savedPaneRef.current = loadPaneState(tab.id);
@@ -235,19 +235,45 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   const bFilesRef = useRef<FileEntry[]>([]);
   const duoRef = useRef<HTMLDivElement | null>(null);
   const dragSplitRef = useRef<{ pointerId: number; startX: number; rectWidth: number; startSplit: number } | null>(null);
-  // N-pane terminal BSP tree: stable portal hosts keep every xterm instance mounted
-  // across splits, closes, and zoom toggles so sessions never flicker or drop.
-  const [paneTree, setPaneTree] = useState<PaneNode>(() => createSinglePaneTree(host.id));
+  // N-pane terminal BSP tree: restored from sessionStorage when present; stable portal
+  // hosts keep every xterm instance mounted across splits, closes, presets, and zoom.
+  const sshHosts = useMemo(() => {
+    const list = (hosts ?? [host]).filter((item) => item.protocol === 'ssh' && !item.tags.some((t) => t.toLocaleLowerCase() === 'archived'));
+    return list.some((item) => item.id === host.id) ? list : [host, ...list];
+  }, [hosts, host]);
+  const [paneTree, setPaneTree] = useState<PaneNode>(() => savedPane.paneTree ?? createSinglePaneTree(host.id));
   const [focusedPaneId, setFocusedPaneId] = useState<string>(PRIMARY_PANE_ID);
+  const focusedPaneIdRef = useRef<string>(PRIMARY_PANE_ID);
+  focusedPaneIdRef.current = focusedPaneId;
+  const [unreadPanes, setUnreadPanes] = useState<ReadonlySet<string>>(() => new Set());
   const [zoomedPaneId, setZoomedPaneId] = useState<string | null>(null);
   const [focusSignal, setFocusSignal] = useState(0);
   const [resizeSignal, setResizeSignal] = useState(0);
-  const paneSeqRef = useRef(1);
+  const paneSeqRef = useRef(maxPaneSeq(savedPane.paneTree ?? createSinglePaneTree(host.id)));
   const hostDivsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const parkingRef = useRef<HTMLDivElement | null>(null);
+  const paneSendersRef = useRef<Map<string, (data: string) => boolean>>(new Map());
   const leaves = useMemo(() => collectLeaves(paneTree), [paneTree]);
   const paneCount = leaves.length;
   const canSplitMore = paneCount < MAX_TERMINAL_PANES;
+  const focusPane = useCallback((paneId: string) => {
+    setFocusedPaneId(paneId);
+    setUnreadPanes((current) => {
+      if (!current.has(paneId)) return current;
+      const next = new Set(current);
+      next.delete(paneId);
+      return next;
+    });
+  }, []);
+  const markPaneUnread = useCallback((paneId: string) => {
+    if (focusedPaneIdRef.current === paneId) return;
+    setUnreadPanes((current) => {
+      if (current.has(paneId)) return current;
+      const next = new Set(current);
+      next.add(paneId);
+      return next;
+    });
+  }, []);
   const getHostDiv = useCallback((paneId: string): HTMLDivElement | null => {
     if (typeof document === 'undefined') return null;
     let el = hostDivsRef.current.get(paneId);
@@ -273,14 +299,15 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     const newPaneId = `pane-${seq}`;
     const splitId = `split-${seq}`;
     setPaneTree((current) => {
-      const next = splitPane(current, targetPaneId, dir, newPaneId, host.id, splitId);
+      const targetHostId = collectLeaves(current).find((l) => l.paneId === targetPaneId)?.hostId ?? host.id;
+      const next = splitPane(current, targetPaneId, dir, newPaneId, targetHostId, splitId);
       if (next !== current) {
-        setFocusedPaneId(newPaneId);
+        focusPane(newPaneId);
         setZoomedPaneId(null);
       }
       return next;
     });
-  }, [host.id]);
+  }, [focusPane, host.id]);
   const closeSecondaryPane = useCallback((targetPaneId: string) => {
     if (targetPaneId === PRIMARY_PANE_ID) return;
     setPaneTree((current) => {
@@ -291,11 +318,36 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
         hostDiv.remove();
         hostDivsRef.current.delete(targetPaneId);
       }
+      paneSendersRef.current.delete(targetPaneId);
+      setUnreadPanes((u) => { if (!u.has(targetPaneId)) return u; const n = new Set(u); n.delete(targetPaneId); return n; });
       setZoomedPaneId((z) => (z === targetPaneId ? null : z));
       setFocusedPaneId((f) => (f === targetPaneId ? PRIMARY_PANE_ID : f));
       return next;
     });
   }, []);
+  const changeSecondaryHost = useCallback((paneId: string, nextHostId: string) => {
+    setPaneTree((current) => setPaneHost(current, paneId, nextHostId));
+  }, []);
+  const applyPreset = useCallback((preset: LayoutPreset) => {
+    setPaneTree((current) => {
+      const next = applyLayoutPreset(current, preset, host.id, () => {
+        paneSeqRef.current += 1;
+        const seq = paneSeqRef.current;
+        return { paneId: `pane-${seq}`, splitId: `split-${seq}` };
+      });
+      const surviving = new Set(collectLeaves(next).map((l) => l.paneId));
+      for (const [id, div] of [...hostDivsRef.current.entries()]) {
+        if (!surviving.has(id)) {
+          div.remove();
+          hostDivsRef.current.delete(id);
+          paneSendersRef.current.delete(id);
+        }
+      }
+      setZoomedPaneId(null);
+      setFocusedPaneId((f) => (surviving.has(f) ? f : PRIMARY_PANE_ID));
+      return next;
+    });
+  }, [host.id]);
   const toggleZoomPane = useCallback((paneId: string) => {
     setZoomedPaneId((current) => (current === paneId ? null : paneId));
   }, []);
@@ -348,8 +400,8 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   useEffect(() => {
     // Folders are saved only once listed, so a pane that is still connecting
     // does not overwrite the folder it is about to restore.
-    savePaneState(tab.id, { sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dual, split, mobileView, ...(sftpPath ? { path: sftpPath } : {}), ...(bPath ? { bPath } : {}) });
-  }, [tab.id, sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dual, split, mobileView, sftpPath, bPath]);
+    savePaneState(tab.id, { sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dual, split, mobileView, paneTree, ...(sftpPath ? { path: sftpPath } : {}), ...(bPath ? { bPath } : {}) });
+  }, [tab.id, sshCollapsed, sftpCollapsed, sftpHeight, sftpWidth, dual, split, mobileView, paneTree, sftpPath, bPath]);
   useEffect(() => { sftpFilesRef.current = sftpFiles; }, [sftpFiles]);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   useEffect(() => { sshStateRef.current = sshState; }, [sshState]);
@@ -607,7 +659,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
         if (!next) return;
         event.preventDefault();
         event.stopPropagation();
-        setFocusedPaneId(next);
+        focusPane(next);
         setFocusSignal((n) => n + 1);
         return;
       }
@@ -619,7 +671,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [active, sshCollapsed, paneCount, zoomedPaneId, paneTree, focusedPaneId, splitTargetPane, toggleZoomPane, closeSecondaryPane]);
+  }, [active, sshCollapsed, paneCount, zoomedPaneId, paneTree, focusedPaneId, focusPane, splitTargetPane, toggleZoomPane, closeSecondaryPane]);
   useEffect(() => { const terminal = termRef.current; if (!terminal || terminal.options.fontSize === fontSize) return; terminal.options.fontSize = fontSize; requestAnimationFrame(() => ctrlRef.current?.fitNow()); }, [fontSize]);
 
   // A bar button sends its own bytes without stealing focus from the terminal,
@@ -729,7 +781,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       heartbeat.touch();
       try {
         const message = JSON.parse(event.data);
-        if (message.type === 'output') termRef.current?.write(message.data.data);
+        if (message.type === 'output') { termRef.current?.write(message.data.data); markPaneUnread(PRIMARY_PANE_ID); }
         else if (message.type === 'scrollback' && termRef.current) {
           // Replayed history: copy requests in it (OSC 52) were already handled when they first ran.
           replayingRef.current += 1;
@@ -835,12 +887,21 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     setFileFilters((current) => ({ ...current, [side]: '' }));
     void runSftp((id) => resolveAndLoadHome(side, id));
   };
-  // Types `cd '<path>'` into the SSH terminal so it follows the file pane's folder.
-  const sendCdToTerminal = (sftpDir: string) => {
+  const sendToFocusedTerminal = (data: string): boolean => {
+    const target = focusedPaneIdRef.current;
+    if (target !== PRIMARY_PANE_ID) {
+      const sender = paneSendersRef.current.get(target);
+      if (sender && sender(data)) return true;
+    }
     const socket = wsRef.current;
-    if (socket?.readyState !== WebSocket.OPEN) return;
-    socket.send(JSON.stringify({ type: 'input', data: { data: `${cdCommandForSftpPath(sftpDir)}\n` } }));
+    if (socket?.readyState !== WebSocket.OPEN) return false;
+    socket.send(JSON.stringify({ type: 'input', data: { data } }));
     termRef.current?.focus();
+    return true;
+  };
+  // Types `cd '<path>'` into the focused SSH terminal so it follows the file pane's folder.
+  const sendCdToTerminal = (sftpDir: string) => {
+    if (!sendToFocusedTerminal(`${cdCommandForSftpPath(sftpDir)}\n`)) return;
     notifyRef.current(`터미널 이동 · ${sftpDir ? `/${sftpDir}` : '/'}`);
   };
   const runPrompt = async () => { if (!prompt || !sftpId || !promptValue.trim()) return; const value = promptValue.trim(); const side = prompt.side; const dir = pathRefOf(side).current; await runSftp(async (id) => { if (prompt.mode === 'mkdir') await client.sftpMkdir(id, joinSftpPath(dir, value)); else await client.sftpRename(id, joinSftpPath(dir, prompt.from), joinSftpPath(dir, value)); await loadSide(side, id, dir); notifyRef.current(prompt.mode === 'mkdir' ? '폴더를 만들었습니다' : '이름을 변경했습니다'); }); setPrompt(null); };
@@ -954,13 +1015,10 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
     else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); deleteSelection(side); }
     else if (event.key === 'Escape') { setSelOf(side)(clearSelection()); }
   };
-  // A snippet types its command into the SSH terminal; autoRun adds the final Enter.
+  // A snippet types its command into the focused SSH terminal; autoRun adds the final Enter.
   const sendSnippet = (data: string, name: string) => {
-    const socket = wsRef.current;
-    if (socket?.readyState !== WebSocket.OPEN) return;
-    socket.send(JSON.stringify({ type: 'input', data: { data } }));
+    if (!sendToFocusedTerminal(data)) return;
     setSnippetOpen(false);
-    requestAnimationFrame(() => termRef.current?.focus());
     notifyRef.current(`스니펫 · ${name}`);
   };
   // Ctrl/Cmd+Shift+P opens the snippet palette from anywhere in the workspace, including inside
@@ -1106,8 +1164,9 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
   // Primary terminal stage: in multi-pane mode it carries a compact 24px header and
   // accent focus ring. In the browser it is portaled into a stable host div so splitting
   // or closing sibling panes never remounts xterm; during SSR it renders inline.
-  const primaryContent = <div className="rd-term-pane-box" data-focused={paneCount > 1 && focusedPaneId === PRIMARY_PANE_ID || undefined} onPointerDown={() => setFocusedPaneId(PRIMARY_PANE_ID)}>
+  const primaryContent = <div className="rd-term-pane-box" data-focused={paneCount > 1 && focusedPaneId === PRIMARY_PANE_ID || undefined} onPointerDown={() => focusPane(PRIMARY_PANE_ID)}>
     {paneCount > 1 && <div className="rd-term-subhead">
+      {unreadPanes.has(PRIMARY_PANE_ID) && <span className="rd-pane-unread-dot" role="img" aria-label="새 출력 있음" title="새 출력 있음" />}
       <span className="rd-term-subhead-title">{host.name}</span>
       <span className="rd-term-subhead-status">{sshStatus}</span>
       <button type="button" className="rd-font-btn" disabled={!canSplitMore} title="이 패인 좌우 분할 (Alt+Shift+D)" onClick={() => splitTargetPane(PRIMARY_PANE_ID, 'horizontal')}>좌우</button>
@@ -1125,18 +1184,24 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       {createPortal(primaryContent, primaryHostDiv, PRIMARY_PANE_ID)}
       {leaves.filter((leaf) => leaf.paneId !== PRIMARY_PANE_ID).map((leaf) => {
         const subHost = getHostDiv(leaf.paneId);
+        const leafHost = sshHosts.find((item) => item.id === leaf.hostId) ?? host;
         return subHost ? createPortal(
           <SecondaryTerminalPane
-            host={host}
+            host={leafHost}
+            hosts={sshHosts}
             client={client}
             active={active && (zoomedPaneId === null || zoomedPaneId === leaf.paneId)}
             fontSize={fontSize}
             focused={focusedPaneId === leaf.paneId}
+            unread={unreadPanes.has(leaf.paneId)}
             zoomed={zoomedPaneId === leaf.paneId}
             canSplit={canSplitMore}
             focusSignal={focusSignal}
             resizeSignal={resizeSignal}
-            onFocus={() => setFocusedPaneId(leaf.paneId)}
+            onFocus={() => focusPane(leaf.paneId)}
+            onActivity={() => markPaneUnread(leaf.paneId)}
+            onChangeHost={(nextHostId) => changeSecondaryHost(leaf.paneId, nextHostId)}
+            onRegisterSender={(sender) => { if (sender) paneSendersRef.current.set(leaf.paneId, sender); else paneSendersRef.current.delete(leaf.paneId); }}
             onSplit={(dir) => splitTargetPane(leaf.paneId, dir)}
             onToggleZoom={() => toggleZoomPane(leaf.paneId)}
             onClose={() => closeSecondaryPane(leaf.paneId)}
@@ -1177,6 +1242,7 @@ export function WorkspacePane({ tab, host, client, active, onStatus, onSessionId
       canSplitMore={canSplitMore}
       zoomed={zoomedPaneId !== null}
       onSplitFocused={(dir) => splitTargetPane(focusedPaneId, dir)}
+      onApplyPreset={applyPreset}
       onToggleZoom={() => toggleZoomPane(focusedPaneId)}
       onToggleSshCollapsed={toggleSshCollapsed}
       onToggleSftpCollapsed={toggleSftpCollapsed}
