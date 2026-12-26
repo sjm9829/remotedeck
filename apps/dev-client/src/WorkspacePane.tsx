@@ -8,7 +8,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { SearchAddon } from '@xterm/addon-search';
 import { RemoteDeckClient } from '@remotedeck/client-sdk';
-import type { Host, HostMetrics } from '@remotedeck/types';
+import type { Host, HostMetrics, PaneLinkGroupSnapshot, PaneLinkPermission } from '@remotedeck/types';
 import { resolveConfig } from './config.js';
 import { createResizeController, type ResizeController } from './terminal-controller.js';
 import { adoptSocket, closeSocketRef } from './socket-slot.js';
@@ -32,9 +32,14 @@ import { DEFAULT_SFTP_WIDTH, MIN_SFTP_WIDTH, canDockRight, clampSftpWidth, effec
 import { IconClose } from './icons.js';
 import { RECONNECT_LABELS, terminalOverlay, type SshUiState } from './terminal-overlay.js';
 import { DEFAULT_SPLIT, clampSplit, otherSide, planBulkMove, planMove, resizeSplitWithKey, type PaneSide } from './dual-pane.js';
-import { MAX_TERMINAL_PANES, PRIMARY_PANE_ID, applyLayoutPreset, closePane, collectLeaves, createSinglePaneTree, findAdjacentPane, maxPaneSeq, setPaneHost, setSplitRatio, splitPane, splitPaneAtEdge, type DropEdge, type FocusDirection, type LayoutPreset, type PaneNode, type SplitDirection } from './pane-tree.js';
+import { MAX_TERMINAL_PANES, PRIMARY_PANE_ID, applyLayoutPreset, closePane, collectLeaves, createSinglePaneTree, findAdjacentPane, maxPaneSeq, movePaneToEdge, setPaneHost, setSplitRatio, splitPane, splitPaneAtEdge, swapPanes, type DropEdge, type DropZone, type FocusDirection, type LayoutPreset, type PaneNode, type SplitDirection } from './pane-tree.js';
+import { PANE_DRAG_MIME } from './TerminalSplitTree.js';
 import { TerminalSplitTree } from './TerminalSplitTree.js';
 import { SecondaryTerminalPane } from './SecondaryTerminalPane.js';
+import { createSavedLayoutPreset, instantiateSavedPreset, loadLayoutPresets, normalizePresetName, saveLayoutPresets, type SavedLayoutPreset } from './layout-presets.js';
+import { LayoutPresetModal } from './LayoutPresetModal.js';
+import { buildLinkEnvCommand, buildMcpConfigSnippet, defaultPaneAlias, resolveLinkApiBase, type PaneLinkSlot } from './pane-link-ui.js';
+import { PaneLinkModal } from './PaneLinkModal.js';
 import { createSftpUnmountCleanup } from './sftp-cleanup.js';
 import { runWithSftpRecovery } from './sftp-session-recovery.js';
 import { shouldStreamDownload, summarizeBulkDelete } from './sftp-download.js';
@@ -350,6 +355,186 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
       return next;
     });
   }, [host.id]);
+  // Saved layout presets: persisted in localStorage, applied through
+  // instantiateSavedPreset so live sessions survive an exact topology restore.
+  const [layoutPresetsOpen, setLayoutPresetsOpen] = useState(false);
+  const [savedPresets, setSavedPresets] = useState<SavedLayoutPreset[]>(loadLayoutPresets);
+  const saveCurrentLayoutPreset = useCallback((rawName: string): string | null => {
+    const normalized = normalizePresetName(rawName);
+    if (!normalized.ok) return normalized.reason;
+    const now = Date.now();
+    const uuid = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : null;
+    const preset = createSavedLayoutPreset(normalized.value, paneTree, uuid ?? `preset-${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, now);
+    const next = [preset, ...savedPresets];
+    setSavedPresets(next);
+    saveLayoutPresets(next);
+    notifyRef.current(`레이아웃 프리셋 저장 · ${preset.name}`);
+    return null;
+  }, [paneTree, savedPresets]);
+  const applySavedLayoutPreset = useCallback((preset: SavedLayoutPreset) => {
+    const validHostIds = new Set(sshHosts.map((item) => item.id));
+    setPaneTree((current) => {
+      const next = instantiateSavedPreset(current, preset.tree, host.id, validHostIds, () => {
+        paneSeqRef.current += 1;
+        const seq = paneSeqRef.current;
+        return { paneId: `pane-${seq}`, splitId: `split-${seq}` };
+      });
+      const surviving = new Set(collectLeaves(next).map((l) => l.paneId));
+      for (const [id, div] of [...hostDivsRef.current.entries()]) {
+        if (!surviving.has(id)) {
+          div.remove();
+          hostDivsRef.current.delete(id);
+          paneSendersRef.current.delete(id);
+        }
+      }
+      setZoomedPaneId(null);
+      setFocusedPaneId((f) => (surviving.has(f) ? f : PRIMARY_PANE_ID));
+      return next;
+    });
+    setLayoutPresetsOpen(false);
+    notifyRef.current(`레이아웃 프리셋 적용 · ${preset.name}`);
+  }, [host.id, sshHosts]);
+  const deleteSavedLayoutPreset = useCallback((id: string) => {
+    const next = savedPresets.filter((preset) => preset.id !== id);
+    setSavedPresets(next);
+    saveLayoutPresets(next);
+  }, [savedPresets]);
+  // Inter-pane agent link group state (Phase 1): tracks connected pane sessions,
+  // directed read/send/bidirectional edges, scoped env injection, and manual Send-to-Pane.
+  const [secondarySessionIds, setSecondarySessionIds] = useState<Record<string, string>>({});
+  const [paneLinksOpen, setPaneLinksOpen] = useState(false);
+  const [linkSnapshot, setLinkSnapshot] = useState<PaneLinkGroupSnapshot | null>(null);
+  const [linkLoading, setLinkLoading] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const setSecondarySessionId = useCallback((paneId: string, nextSessionId: string) => {
+    setSecondarySessionIds((current) => {
+      if ((current[paneId] ?? '') === nextSessionId) return current;
+      const next = { ...current };
+      if (nextSessionId) next[paneId] = nextSessionId;
+      else delete next[paneId];
+      return next;
+    });
+  }, []);
+  const linkSlots = useMemo<PaneLinkSlot[]>(() => {
+    const out: PaneLinkSlot[] = [];
+    for (const leaf of leaves) {
+      const sid = leaf.paneId === PRIMARY_PANE_ID ? sessionId : (secondarySessionIds[leaf.paneId] ?? '');
+      if (!sid) continue;
+      const leafHost = sshHosts.find((item) => item.id === leaf.hostId) ?? host;
+      out.push({ paneId: leaf.paneId, sessionId: sid, hostName: leafHost.name, isPrimary: leaf.paneId === PRIMARY_PANE_ID });
+    }
+    return out;
+  }, [leaves, sessionId, secondarySessionIds, sshHosts, host]);
+  const syncAndRefreshLinkGroup = useCallback(async () => {
+    setLinkLoading(true);
+    setLinkError(null);
+    try {
+      let snap = await client.getLinkGroup(tab.id);
+      const existingIds = new Set(snap.members.map((m) => m.sessionId));
+      const usedAliases = new Set(snap.members.map((m) => m.alias));
+      let added = false;
+      for (let i = 0; i < linkSlots.length; i += 1) {
+        const slot = linkSlots[i];
+        if (existingIds.has(slot.sessionId)) continue;
+        let alias = defaultPaneAlias(slot.paneId, i);
+        let suffix = 2;
+        while (usedAliases.has(alias)) { alias = `${defaultPaneAlias(slot.paneId, i)}-${suffix}`; suffix += 1; }
+        usedAliases.add(alias);
+        await client.upsertLinkMember(tab.id, slot.sessionId, { alias });
+        added = true;
+      }
+      if (added) snap = await client.getLinkGroup(tab.id);
+      setLinkSnapshot(snap);
+    } catch (error) {
+      setLinkError(describeError(error));
+    } finally {
+      setLinkLoading(false);
+    }
+  }, [client, tab.id, linkSlots]);
+  const openPaneLinks = useCallback(() => {
+    setPaneLinksOpen(true);
+    void syncAndRefreshLinkGroup();
+  }, [syncAndRefreshLinkGroup]);
+  const saveLinkMember = useCallback(async (targetSessionId: string, alias: string, role: string) => {
+    setLinkError(null);
+    try {
+      await client.upsertLinkMember(tab.id, targetSessionId, { alias, role });
+      setLinkSnapshot(await client.getLinkGroup(tab.id));
+    } catch (error) {
+      setLinkError(describeError(error));
+    }
+  }, [client, tab.id]);
+  const updateLinkEdge = useCallback(async (fromSessionId: string, toSessionId: string, permission: PaneLinkPermission | null) => {
+    setLinkError(null);
+    try {
+      setLinkSnapshot(await client.setLinkEdge(tab.id, { fromSessionId, toSessionId, permission }));
+    } catch (error) {
+      setLinkError(describeError(error));
+    }
+  }, [client, tab.id]);
+  const toggleLinkGroupPaused = useCallback((paused: boolean) => {
+    setLinkError(null);
+    void client.setLinkGroupPaused(tab.id, paused).then(setLinkSnapshot).catch((error) => setLinkError(describeError(error)));
+  }, [client, tab.id]);
+  const injectLinkEnv = useCallback(async (paneId: string, targetSessionId: string) => {
+    setLinkError(null);
+    try {
+      const issued = await client.issuePaneLinkToken(tab.id, targetSessionId);
+      const cfg = resolveConfig();
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const baseUrl = issued.tunnelUrl || resolveLinkApiBase(cfg.baseUrl || '', origin);
+      const cmd = buildLinkEnvCommand({ baseUrl, token: issued.token, alias: issued.alias, groupId: issued.groupId });
+      const sent = paneId === PRIMARY_PANE_ID
+        ? (() => {
+            const socket = wsRef.current;
+            if (socket?.readyState !== WebSocket.OPEN) return false;
+            socket.send(JSON.stringify({ type: 'input', data: { data: `${cmd}\n` } }));
+            return true;
+          })()
+        : (paneSendersRef.current.get(paneId)?.(`${cmd}\n`) ?? false);
+      if (sent) notifyRef.current(`링크 환경 변수를 ${issued.alias} 패인에 주입했습니다${issued.tunnelUrl ? ' (SSH 역방향 터널)' : ''}`);
+      else {
+        await copyText(cmd);
+        notifyRef.current('패인 연결이 준비되지 않아 환경 변수 명령을 클립보드에 복사했습니다');
+      }
+    } catch (error) {
+      setLinkError(describeError(error));
+    }
+  }, [client, tab.id]);
+  const copyLinkMcpConfig = useCallback(async (targetSessionId: string) => {
+    setLinkError(null);
+    try {
+      const issued = await client.issuePaneLinkToken(tab.id, targetSessionId);
+      const cfg = resolveConfig();
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const baseUrl = issued.tunnelUrl || resolveLinkApiBase(cfg.baseUrl || '', origin);
+      const snippet = buildMcpConfigSnippet({ baseUrl, token: issued.token, alias: issued.alias, groupId: issued.groupId });
+      await copyText(snippet);
+      notifyRef.current(`${issued.alias} 패인용 MCP 설정을 클립보드에 복사했습니다${issued.tunnelUrl ? ' (SSH 역방향 터널)' : ''}`);
+    } catch (error) {
+      setLinkError(describeError(error));
+    }
+  }, [client, tab.id]);
+  const sendManualPanePty = useCallback(async (fromSessionId: string, toSessionId: string, text: string, submit: boolean) => {
+    setLinkError(null);
+    try {
+      await client.sendPanePty(tab.id, { fromSessionId, toSessionId, text, submit });
+      setLinkSnapshot(await client.getLinkGroup(tab.id));
+      notifyRef.current('대상 패인으로 전달했습니다');
+    } catch (error) {
+      setLinkError(describeError(error));
+    }
+  }, [client, tab.id]);
+  const pullPaneOutput = useCallback(async (targetSessionId: string): Promise<string> => {
+    setLinkError(null);
+    try {
+      const { output } = await client.readPaneOutput(tab.id, targetSessionId, 40);
+      return output;
+    } catch (error) {
+      setLinkError(describeError(error));
+      return '';
+    }
+  }, [client, tab.id]);
   const toggleZoomPane = useCallback((paneId: string) => {
     setZoomedPaneId((current) => (current === paneId ? null : paneId));
   }, []);
@@ -380,6 +565,27 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
     });
     notifyRef.current(`분할 추가 · ${targetHost.name}`);
   }, [focusPane, sshHosts]);
+  // Drag-to-rearrange: a center drop swaps the two panes in place; an edge drop
+  // re-splits the target around the moved pane. Live sessions survive because
+  // paneIds and hostIds move with their leaves.
+  const movePaneOnDrop = useCallback((sourcePaneId: string, targetPaneId: string, zone: DropZone) => {
+    if (sourcePaneId === targetPaneId) return;
+    if (zone === 'center') {
+      setPaneTree((cur) => swapPanes(cur, sourcePaneId, targetPaneId));
+    } else {
+      paneSeqRef.current += 1;
+      const splitId = `split-${paneSeqRef.current}`;
+      setPaneTree((cur) => movePaneToEdge(cur, sourcePaneId, targetPaneId, zone, splitId));
+    }
+    setZoomedPaneId(null);
+    focusPane(sourcePaneId);
+  }, [focusPane]);
+  const startPrimaryPaneDrag = (event: ReactDragEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement | null)?.closest('button, select, input, a')) { event.preventDefault(); return; }
+    event.dataTransfer.setData(PANE_DRAG_MIME, PRIMARY_PANE_ID);
+    event.dataTransfer.setData('text/plain', PRIMARY_PANE_ID);
+    event.dataTransfer.effectAllowed = 'move';
+  };
   const uploadTarget = useRef<{ side: PaneSide; dir: string }>({ side: 'a', dir: '' });
   const sortedB = useMemo(() => sortEntries(bFiles, sortKey, sortDir), [bFiles, sortKey, sortDir]);
   // What the list actually shows after the hidden toggle and the name filter: selection,
@@ -1191,7 +1397,7 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
   // accent focus ring. In the browser it is portaled into a stable host div so splitting
   // or closing sibling panes never remounts xterm; during SSR it renders inline.
   const primaryContent = <div className="rd-term-pane-box" data-focused={paneCount > 1 && focusedPaneId === PRIMARY_PANE_ID || undefined} onPointerDown={() => focusPane(PRIMARY_PANE_ID)}>
-    {paneCount > 1 && <div className="rd-term-subhead">
+    {paneCount > 1 && <div className="rd-term-subhead" draggable title="드래그해 다른 패인과 위치 바꾸기 또는 재분할" onDragStart={startPrimaryPaneDrag}>
       {unreadPanes.has(PRIMARY_PANE_ID) && <span className="rd-pane-unread-dot" role="img" aria-label="새 출력 있음" title="새 출력 있음" />}
       <span className="rd-term-subhead-title">{host.name}</span>
       <span className="rd-term-subhead-status">{sshStatus}</span>
@@ -1205,7 +1411,7 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
   const termStageBody = primaryHostDiv === null
     ? <div className="rd-term-split" data-split="none">{primaryContent}</div>
     : <>
-      <TerminalSplitTree node={paneTree} zoomedPaneId={zoomedPaneId} attachSlot={attachSlot} onResizeSplit={resizeTreeSplit} onDropHost={dropHostOnPane} />
+      <TerminalSplitTree node={paneTree} zoomedPaneId={zoomedPaneId} attachSlot={attachSlot} onResizeSplit={resizeTreeSplit} onDropHost={dropHostOnPane} onDropPane={movePaneOnDrop} />
       <div className="rd-pane-parking" ref={parkingRef} hidden />
       {createPortal(primaryContent, primaryHostDiv, PRIMARY_PANE_ID)}
       {leaves.filter((leaf) => leaf.paneId !== PRIMARY_PANE_ID).map((leaf) => {
@@ -1213,6 +1419,7 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
         const leafHost = sshHosts.find((item) => item.id === leaf.hostId) ?? host;
         return subHost ? createPortal(
           <SecondaryTerminalPane
+            paneId={leaf.paneId}
             host={leafHost}
             hosts={sshHosts}
             client={client}
@@ -1228,6 +1435,7 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
             onActivity={() => markPaneUnread(leaf.paneId)}
             onChangeHost={(nextHostId) => changeSecondaryHost(leaf.paneId, nextHostId)}
             onRegisterSender={(sender) => { if (sender) paneSendersRef.current.set(leaf.paneId, sender); else paneSendersRef.current.delete(leaf.paneId); }}
+            onSessionIdChange={(sid) => setSecondarySessionId(leaf.paneId, sid)}
             onSplit={(dir) => splitTargetPane(leaf.paneId, dir)}
             onToggleZoom={() => toggleZoomPane(leaf.paneId)}
             onClose={() => closeSecondaryPane(leaf.paneId)}
@@ -1269,6 +1477,9 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
       zoomed={zoomedPaneId !== null}
       onSplitFocused={(dir) => splitTargetPane(focusedPaneId, dir)}
       onApplyPreset={applyPreset}
+      onOpenLayoutPresets={() => setLayoutPresetsOpen(true)}
+      linkEdgeCount={linkSnapshot?.edges.length ?? 0}
+      onOpenPaneLinks={openPaneLinks}
       onToggleZoom={() => toggleZoomPane(focusedPaneId)}
       onToggleSshCollapsed={toggleSshCollapsed}
       onToggleSftpCollapsed={toggleSftpCollapsed}
@@ -1333,6 +1544,33 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
       batchConflicts={batchConflicts}
       onCancelBatchConflicts={() => { batchUpload.cancel(); setBatchConflicts(null); }}
       onConfirmBatchConflicts={() => { setBatchConflicts(null); void batchUpload.confirmAll(); }}
+    />
+    <LayoutPresetModal
+      open={layoutPresetsOpen}
+      currentTree={paneTree}
+      hosts={sshHosts}
+      presets={savedPresets}
+      onApplyBuiltIn={(preset) => { applyPreset(preset); setLayoutPresetsOpen(false); }}
+      onApplySaved={applySavedLayoutPreset}
+      onSaveCurrent={saveCurrentLayoutPreset}
+      onDeleteSaved={deleteSavedLayoutPreset}
+      onClose={() => setLayoutPresetsOpen(false)}
+    />
+    <PaneLinkModal
+      open={paneLinksOpen}
+      slots={linkSlots}
+      snapshot={linkSnapshot}
+      loading={linkLoading}
+      error={linkError}
+      onRefresh={() => { void syncAndRefreshLinkGroup(); }}
+      onTogglePause={toggleLinkGroupPaused}
+      onSaveMember={saveLinkMember}
+      onSetEdge={updateLinkEdge}
+      onInjectEnv={injectLinkEnv}
+      onCopyMcp={copyLinkMcpConfig}
+      onSendPty={sendManualPanePty}
+      onPullOutput={pullPaneOutput}
+      onClose={() => setPaneLinksOpen(false)}
     />
   </section>;
 }

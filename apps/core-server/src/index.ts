@@ -15,7 +15,7 @@ async function main(): Promise<void> {
   const store = new SqliteStore(db, config.masterKey);
   const transport = new Ssh2Transport();
   const sftpTransport = new SftpSsh2Transport();
-  const { app, attachWebSocketServer, attachDesktopWebSocketServer, manager, sftpManager, desktopManager } = createApp({ store, transport, sftpTransport, config }, { logger: true, idleTimeoutMs: config.idleTimeoutMs, autoReconnect: config.autoReconnect });
+  const { app, attachWebSocketServer, attachDesktopWebSocketServer, manager, sftpManager, desktopManager, paneLinkHub } = createApp({ store, transport, sftpTransport, config }, { logger: true, idleTimeoutMs: config.idleTimeoutMs, autoReconnect: config.autoReconnect });
   // Server-restart recovery: reconnect stale sessions whose host is still trusted
   // (when auto-reconnect is on), and close/error the rest.
   const staleShells = await manager.recover();
@@ -30,6 +30,7 @@ async function main(): Promise<void> {
     try { manager.dispose(); } catch { /* */ }
     try { sftpManager.dispose(); } catch { /* */ }
     try { desktopManager.closeAll(); } catch { /* */ }
+    try { paneLinkHub.dispose(); } catch { /* */ }
     process.exit(0);
   };
   process.once('SIGINT', shutdown);

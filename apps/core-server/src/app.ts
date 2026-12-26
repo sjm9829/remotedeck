@@ -10,6 +10,8 @@ import type { Store } from '@remotedeck/core/store';
 import type { SshTransport } from '@remotedeck/core/session/transport';
 import type { ResolvedConfig } from './config.js';
 import { registerRoutes } from './routes.js';
+import { PaneLinkHub } from './pane-link.js';
+import { registerLinkRoutes } from './routes-link.js';
 import { attachWebSocketServer as attachWs } from './ws.js';
 import { DesktopSessionManager, type GuacdConnect } from './desktop/desktop-manager.js';
 import { attachDesktopWebSocketServer as attachDesktopWs } from './desktop/ws-desktop.js';
@@ -35,6 +37,8 @@ export interface AppDeps {
   desktopManager?: DesktopSessionManager;
   /** Injectable guacd TCP connect factory (tests point it at a fake guacd). */
   guacdConnect?: GuacdConnect;
+  /** Inter-pane link hub; defaults to one wired to the session manager. */
+  paneLinkHub?: PaneLinkHub;
 }
 export interface AppHandle {
   app: FastifyInstance;
@@ -44,6 +48,7 @@ export interface AppHandle {
   store: Store;
   transport: SshTransport;
   desktopManager: DesktopSessionManager;
+  paneLinkHub: PaneLinkHub;
   attachWebSocketServer: () => import('ws').WebSocketServer;
   attachDesktopWebSocketServer: () => import('ws').WebSocketServer;
 }
@@ -61,12 +66,29 @@ const CODE_STATUS: Record<string, number> = {
   desktop_session_not_found: 404,
 };
 
+/**
+ * Loopback address/port the core-server HTTP API listens on, used as the
+ * forward target for SSH reverse tunnels (agents hit http://127.0.0.1:<port>
+ * on the remote host, which lands back here). Prefers the actual bound
+ * address; falls back to config when the server is not yet listening.
+ */
+export function resolveLoopbackTarget(app: FastifyInstance, config: ResolvedConfig): { host: string; port: number } | null {
+  const addr = app.server.address();
+  if (addr && typeof addr === 'object' && addr.port > 0) {
+    const wildcard = addr.address === '0.0.0.0' || addr.address === '::';
+    return { host: wildcard ? '127.0.0.1' : addr.address, port: addr.port };
+  }
+  const host = config.listenHost === '0.0.0.0' || config.listenHost === '::' ? '127.0.0.1' : config.listenHost;
+  return { host, port: config.port };
+}
+
 export function createApp(deps: AppDeps, opts: { logger?: boolean; idleTimeoutMs?: number; autoReconnect?: boolean } = {}): AppHandle {
   const { config, store } = deps;
   const manager = deps.manager ?? new SessionManager({ store, transport: deps.transport, idleTimeoutMs: opts.idleTimeoutMs, autoReconnect: opts.autoReconnect });
   const sftpManager = deps.sftpManager ?? new SftpSessionManager({ store, transport: deps.sftpTransport, idleTimeoutMs: opts.idleTimeoutMs, autoReconnect: opts.autoReconnect });
   const ticketStore = deps.ticketStore ?? new TicketStore();
   const desktopManager = deps.desktopManager ?? new DesktopSessionManager({ store, guacd: config.guacd, guacdConnect: deps.guacdConnect });
+  const paneLinkHub = deps.paneLinkHub ?? new PaneLinkHub({ manager, localApiTarget: () => resolveLoopbackTarget(app, config) });
 
   const app = Fastify({ logger: opts.logger ?? false });
   app.register(cors, { origin: config.allowedOrigins, credentials: true });
@@ -79,10 +101,20 @@ export function createApp(deps: AppDeps, opts: { logger?: boolean; idleTimeoutMs
   });
 
   // Auth hook: only /healthz is unauthenticated. WS upgrade is authenticated via ticket (see ws.ts).
+  // Link peer routes use scoped pane-link tokens instead of the main API token.
   app.addHook('onRequest', async (req, reply) => {
     const path = req.url.split('?')[0];
     if (path === HEALTH_PATH) return;
     const presented = extractBearer(req.headers.authorization);
+    if (path.startsWith('/api/link/peer/')) {
+      const caller = presented ? paneLinkHub.resolveToken(presented) : null;
+      if (!caller) {
+        await reply.code(401).send({ error: { code: 'unauthorized', message: 'Missing or invalid link token' } });
+        return;
+      }
+      (req as any).__linkCaller = caller;
+      return;
+    }
     if (!presented || !constantTimeTokenEquals(presented, config.apiToken)) {
       await reply.code(401).send({ error: { code: 'unauthorized', message: 'Missing or invalid token' } });
     }
@@ -92,9 +124,10 @@ export function createApp(deps: AppDeps, opts: { logger?: boolean; idleTimeoutMs
   const livenessTransport = deps.livenessTransport ?? new Ssh2Transport({ readyTimeoutMs: 3_000 });
   registerRoutes(app, { store, manager, sftpManager, ticketStore, startTime: Date.now(), version: VERSION, checkHost: createLivenessChecker(livenessTransport), sessionMetrics: createSessionMetrics((id) => manager.getShell(id)), desktopManager });
   registerSftpRoutes(app, { sftpManager, store });
+  registerLinkRoutes(app, { paneLinkHub });
 
   const attachWebSocketServer = attachWs(app, { manager, ticketStore });
   const attachDesktopWebSocketServer = attachDesktopWs(app, { ticketStore, desktopManager });
 
-  return { app, manager, sftpManager, ticketStore, store, transport: deps.transport, desktopManager, attachWebSocketServer, attachDesktopWebSocketServer };
+  return { app, manager, sftpManager, ticketStore, store, transport: deps.transport, desktopManager, paneLinkHub, attachWebSocketServer, attachDesktopWebSocketServer };
 }

@@ -9,6 +9,17 @@ export interface TransportTarget {
   password?: string;
 }
 
+/**
+ * A remote (reverse) tunnel listening on the remote SSH server's loopback that
+ * forwards incoming connections to a local (core-server) address. Created via
+ * ShellHandle.openReverseTunnel; `remotePort` is the ephemeral port allocated
+ * on the remote host.
+ */
+export interface ReverseTunnelHandle {
+  readonly remotePort: number;
+  close(): void;
+}
+
 export interface ShellHandle extends EventEmitter {
   write(data: string): void;
   resize(rows: number, cols: number): void;
@@ -20,6 +31,13 @@ export interface ShellHandle extends EventEmitter {
    * connection support it (used for session metrics polling).
    */
   exec?(command: string): Promise<string>;
+  /**
+   * Open an SSH reverse (remote) tunnel: the remote server listens on an
+   * ephemeral loopback port and forwards connections to the given local
+   * target. Optional: only transports with a real SSH connection (or a test
+   * double with `reverseTunnelImpl`) support it.
+   */
+  openReverseTunnel?(targetHost: string, targetPort: number): Promise<ReverseTunnelHandle>;
 }
 
 /**
@@ -37,10 +55,18 @@ export class FakeShellHandle extends EventEmitter implements ShellHandle {
   writes: string[] = [];
   resizes: Array<{ rows: number; cols: number }> = [];
   closed = false;
+  /** Optional test hook implementing reverse tunnel creation (unset = unsupported). */
+  reverseTunnelImpl?: (targetHost: string, targetPort: number) => Promise<ReverseTunnelHandle>;
   constructor(private readonly key: string, private readonly registry: FakeTransport) { super(); }
   write(data: string): void { if (this.closed) throw new Error('shell closed'); this.writes.push(data); }
   resize(rows: number, cols: number): void { this.resizes.push({ rows, cols }); }
   close(): void { if (!this.closed) { this.closed = true; this.emit('close'); } }
+  async openReverseTunnel(targetHost: string, targetPort: number): Promise<ReverseTunnelHandle> {
+    if (this.reverseTunnelImpl) return this.reverseTunnelImpl(targetHost, targetPort);
+    const e = new Error('reverse tunnel not supported by this transport');
+    (e as any).code = 'not_supported';
+    throw e;
+  }
   /** Test helper: simulate output from the remote shell. */
   emitOutput(data: string): void { this.emit('output', data); }
   /** Test helper: simulate remote close. */

@@ -17,6 +17,13 @@
 import type { WsMessage } from '@remotedeck/protocol';
 import type { Credential, Host, HostMetrics, SshSession } from '@remotedeck/types';
 import type {
+  PaneAgentStatus,
+  PaneLinkGroupSnapshot,
+  PaneLinkMember,
+  PaneLinkMessage,
+  PaneLinkPermission,
+} from '@remotedeck/types';
+import type {
   CreateCredentialRequest,
   CreateDesktopSessionRequest,
   CreateHostRequest,
@@ -414,6 +421,61 @@ export class RemoteDeckClient {
     const res = await fetch(this.sftpDownloadUrl(id, path), { headers: this.headers(), ...this.fetchOpts() });
     if (!res.ok) { const body = await res.json().catch(() => ({})); throw new RemoteDeckApiError(res.status, body); }
     return res.blob();
+  }
+
+  // ---- Pane Link (inter-pane agent communication) ----------------------------
+
+  async getLinkGroup(groupId: string): Promise<PaneLinkGroupSnapshot> {
+    return (await j(await fetch(this.restUrl(`/api/link/groups/${groupId}`), { headers: this.headers(), ...this.fetchOpts() }))).data;
+  }
+
+  async upsertLinkMember(
+    groupId: string,
+    sessionId: string,
+    body: { alias: string; role?: string; status?: PaneAgentStatus; note?: string },
+  ): Promise<PaneLinkMember> {
+    return (await j(await fetch(this.restUrl(`/api/link/groups/${groupId}/members/${sessionId}`), {
+      method: 'PUT', headers: this.headers(true), body: JSON.stringify(body), ...this.fetchOpts(),
+    }))).data;
+  }
+
+  async removeLinkMember(groupId: string, sessionId: string): Promise<void> {
+    await j(await fetch(this.restUrl(`/api/link/groups/${groupId}/members/${sessionId}`), { method: 'DELETE', headers: this.headers(), ...this.fetchOpts() }));
+  }
+
+  async setLinkEdge(
+    groupId: string,
+    body: { fromSessionId: string; toSessionId: string; permission: PaneLinkPermission | null },
+  ): Promise<PaneLinkGroupSnapshot> {
+    return (await j(await fetch(this.restUrl(`/api/link/groups/${groupId}/edges`), {
+      method: 'PUT', headers: this.headers(true), body: JSON.stringify(body), ...this.fetchOpts(),
+    }))).data;
+  }
+
+  async setLinkGroupPaused(groupId: string, paused: boolean): Promise<PaneLinkGroupSnapshot> {
+    return (await j(await fetch(this.restUrl(`/api/link/groups/${groupId}/pause`), {
+      method: 'POST', headers: this.headers(true), body: JSON.stringify({ paused }), ...this.fetchOpts(),
+    }))).data;
+  }
+
+  async issuePaneLinkToken(groupId: string, sessionId: string): Promise<{ token: string; groupId: string; sessionId: string; alias: string; tunnelUrl?: string | null }> {
+    return (await j(await fetch(this.restUrl(`/api/link/groups/${groupId}/members/${sessionId}/token`), {
+      method: 'POST', headers: this.headers(true), body: JSON.stringify({}), ...this.fetchOpts(),
+    }))).data;
+  }
+
+  async sendPanePty(
+    groupId: string,
+    body: { fromSessionId: string; toSessionId: string; text: string; submit?: boolean },
+  ): Promise<PaneLinkMessage> {
+    return (await j(await fetch(this.restUrl(`/api/link/groups/${groupId}/send-pty`), {
+      method: 'POST', headers: this.headers(true), body: JSON.stringify(body), ...this.fetchOpts(),
+    }))).data;
+  }
+
+  async readPaneOutput(groupId: string, sessionId: string, lines?: number): Promise<{ output: string }> {
+    const q = lines === undefined ? '' : `?lines=${encodeURIComponent(String(lines))}`;
+    return (await j(await fetch(this.restUrl(`/api/link/groups/${groupId}/members/${sessionId}/output${q}`), { headers: this.headers(), ...this.fetchOpts() }))).data;
   }
 }
 

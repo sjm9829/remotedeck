@@ -1,7 +1,7 @@
 // Independent secondary terminal: its own SSH session (for the same or any other
 // saved SSH host), hosted inside a stable portal container so splitting/closing
 // sibling panes never remounts xterm or interrupts the SSH session.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -10,6 +10,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import type { Host } from '@remotedeck/types';
 import type { RemoteDeckClient } from '@remotedeck/client-sdk';
 import type { SplitDirection } from './pane-tree.js';
+import { PANE_DRAG_MIME } from './TerminalSplitTree.js';
 import { terminalTheme } from './theme.js';
 import { createResizeController, type ResizeController } from './terminal-controller.js';
 import { adoptSocket, closeSocketRef } from './socket-slot.js';
@@ -20,6 +21,7 @@ import { classifyClose, isSessionGoneError, isTerminalSessionState } from './rec
 import { describeError } from './error-text.js';
 
 export interface SecondaryTerminalPaneProps {
+  paneId: string;
   host: Host;
   hosts: readonly Host[];
   client: RemoteDeckClient;
@@ -35,6 +37,7 @@ export interface SecondaryTerminalPaneProps {
   onActivity: () => void;
   onChangeHost: (hostId: string) => void;
   onRegisterSender: (sender: ((data: string) => boolean) | null) => void;
+  onSessionIdChange?: (sessionId: string) => void;
   onSplit: (dir: SplitDirection) => void;
   onToggleZoom: () => void;
   onClose: () => void;
@@ -43,6 +46,7 @@ export interface SecondaryTerminalPaneProps {
 const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 export function SecondaryTerminalPane({
+  paneId,
   host,
   hosts,
   client,
@@ -58,6 +62,7 @@ export function SecondaryTerminalPane({
   onActivity,
   onChangeHost,
   onRegisterSender,
+  onSessionIdChange,
   onSplit,
   onToggleZoom,
   onClose,
@@ -72,6 +77,12 @@ export function SecondaryTerminalPane({
   focusedRef.current = focused;
   const onActivityRef = useRef(onActivity);
   onActivityRef.current = onActivity;
+  const onSessionIdChangeRef = useRef(onSessionIdChange);
+  onSessionIdChangeRef.current = onSessionIdChange;
+  const setTrackedSessionId = (nextId: string) => {
+    sessionIdRef.current = nextId;
+    onSessionIdChangeRef.current?.(nextId);
+  };
   const hostIdRef = useRef(host.id);
   const [status, setStatus] = useState('연결 중…');
   const [failed, setFailed] = useState(false);
@@ -83,14 +94,14 @@ export function SecondaryTerminalPane({
     setStatus('연결 중…');
     try {
       const previous = sessionIdRef.current;
-      if (previous) { closeRemoteSessionOnce(previous, closedSessionIdsRef.current, (id) => client.closeSession(id)); sessionIdRef.current = ''; }
+      if (previous) { closeRemoteSessionOnce(previous, closedSessionIdsRef.current, (id) => client.closeSession(id)); setTrackedSessionId(''); }
       const created = await client.createSession({ hostId: targetHostId });
-      sessionIdRef.current = created.id;
+      setTrackedSessionId(created.id);
       if (created.requiresTrust) {
         setFailed(true);
         setStatus('먼저 주 터미널에서 호스트 키를 신뢰해 주세요');
         closeRemoteSessionOnce(created.id, closedSessionIdsRef.current, (id) => client.closeSession(id));
-        sessionIdRef.current = '';
+        setTrackedSessionId('');
         return;
       }
       const ticket = await client.wsTicket(created.id, 'writer');
@@ -106,13 +117,13 @@ export function SecondaryTerminalPane({
           } else if (message.type === 'scrollback') {
             termRef.current?.write(message.data.data);
           }
-          if (message.type === 'status' && isTerminalSessionState(message.data.status)) { setFailed(false); setStatus('종료됨'); sessionIdRef.current = ''; }
+          if (message.type === 'status' && isTerminalSessionState(message.data.status)) { setFailed(false); setStatus('종료됨'); setTrackedSessionId(''); }
         } catch { /* ignore */ }
       };
       socket.onclose = (event) => {
         if (wsRef.current !== socket) return;
         wsRef.current = null;
-        if (classifyClose(event.code, event.reason) === 'session-gone') { setFailed(false); setStatus('종료됨'); sessionIdRef.current = ''; }
+        if (classifyClose(event.code, event.reason) === 'session-gone') { setFailed(false); setStatus('종료됨'); setTrackedSessionId(''); }
         else { setFailed(true); setStatus('연결이 끊겼습니다'); }
       };
     } catch (error) {
@@ -122,7 +133,10 @@ export function SecondaryTerminalPane({
     }
   };
 
-  useEffect(() => createSshUnmountCleanup(client, () => sessionIdRef.current, () => closeSocketRef(wsRef), closedSessionIdsRef.current), [client]);
+  useEffect(() => {
+    const cleanup = createSshUnmountCleanup(client, () => sessionIdRef.current, () => closeSocketRef(wsRef), closedSessionIdsRef.current);
+    return () => { onSessionIdChangeRef.current?.(''); cleanup(); };
+  }, [client]);
 
   const onRegisterSenderRef = useRef(onRegisterSender);
   onRegisterSenderRef.current = onRegisterSender;
@@ -175,8 +189,16 @@ export function SecondaryTerminalPane({
     if (focused && focusSignal > 0) termRef.current?.focus();
   }, [focused, focusSignal]);
 
+  // Drag the header to rearrange this pane (swap on center drop, re-split on edge drop).
+  const startPaneDrag = (event: ReactDragEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement | null)?.closest('button, select, input, a')) { event.preventDefault(); return; }
+    event.dataTransfer.setData(PANE_DRAG_MIME, paneId);
+    event.dataTransfer.setData('text/plain', paneId);
+    event.dataTransfer.effectAllowed = 'move';
+  };
+
   return <div className="rd-term-subpane" data-focused={focused || undefined} onPointerDown={onFocus}>
-    <div className="rd-term-subhead">
+    <div className="rd-term-subhead" draggable title="드래그해 다른 패인과 위치 바꾸기 또는 재분할" onDragStart={startPaneDrag}>
       {unread && <span className="rd-pane-unread-dot" role="img" aria-label="새 출력 있음" title="새 출력 있음" />}
       {hosts.length > 1
         ? <select className="rd-pane-host-select" aria-label="패인 호스트 선택" value={host.id} onPointerDown={(e) => e.stopPropagation()} onChange={(e) => onChangeHost(e.target.value)}>{hosts.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>
