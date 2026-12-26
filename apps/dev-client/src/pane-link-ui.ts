@@ -120,6 +120,27 @@ export function planQuickLinkEdges(
   return edges;
 }
 
+/** Detect whether the current edges match 'hub', 'mesh', 'none', or a custom topology. */
+export function detectQuickLinkMode(
+  sessionIds: readonly string[],
+  edges: readonly PaneLinkEdge[],
+): 'hub' | 'mesh' | 'none' | 'custom' {
+  if (edges.length === 0) return 'none';
+  const pairKey = (a: string, b: string) => (a < b ? `${a}\0${b}` : `${b}\0${a}`);
+  if (!edges.every((e) => e.permission === 'bidirectional')) return 'custom';
+  const current = new Set(edges.map((e) => pairKey(e.fromSessionId, e.toSessionId)));
+  if (current.size !== edges.length) return 'custom';
+  const matches = (mode: 'hub' | 'mesh') => {
+    const planned = planQuickLinkEdges(sessionIds, mode);
+    return planned.length > 0 && planned.length === current.size && planned.every((e) => current.has(pairKey(e.fromSessionId, e.toSessionId)));
+  };
+  // For 2 panes hub and mesh are identical (1 edge); prefer 'mesh' only when >2 panes or both match.
+  if (sessionIds.length > 2 && matches('mesh')) return 'mesh';
+  if (matches('hub')) return 'hub';
+  if (matches('mesh')) return 'mesh';
+  return 'custom';
+}
+
 /** Ready-to-paste MCP server config snippet for coding agents (Claude Code, Codex, Gemini CLI). */
 export function buildMcpConfigSnippet(opts: {
   baseUrl: string;

@@ -6,7 +6,7 @@ import type { PaneLinkGroupSnapshot, PaneLinkPermission } from '@remotedeck/type
 import { Dialog } from './Dialog.js';
 import { Button } from './vendor/jmlab-ui/react/Button.js';
 import { IconClose } from './icons.js';
-import { defaultPaneAlias, edgePermissionBetween, type PaneLinkSlot } from './pane-link-ui.js';
+import { defaultPaneAlias, detectQuickLinkMode, edgePermissionBetween, type PaneLinkSlot } from './pane-link-ui.js';
 
 export interface PaneLinkModalProps {
   open: boolean;
@@ -69,6 +69,7 @@ export function PaneLinkModal({
   const members = snapshot?.members ?? [];
   const edges = snapshot?.edges ?? [];
   const paused = snapshot?.paused ?? false;
+  const activeMode = detectQuickLinkMode(slots.map((s) => s.sessionId), edges);
 
   useEffect(() => {
     if (!open) return;
@@ -127,8 +128,8 @@ export function PaneLinkModal({
     {error && <p className="rd-preset-error" role="alert">{error}</p>}
 
     {slots.length >= 2 && <div className="rd-link-quick" role="group" aria-label="빠른 연결">
-      <Button size="sm" variant="primary" disabled={busy || loading} title="1번 패인(lead)과 나머지 패인 전체를 양방향 연결하고 환경 변수를 일괄 주입합니다" onClick={() => { void runBusy(() => onQuickLink('hub')); }}>리드 중심 연결</Button>
-      <Button size="sm" disabled={busy || loading} title="열린 모든 패인을 서로 양방향 연결하고 환경 변수를 일괄 주입합니다" onClick={() => { void runBusy(() => onQuickLink('mesh')); }}>전체 상호 연결</Button>
+      <Button size="sm" variant={activeMode === 'hub' ? 'primary' : undefined} aria-pressed={activeMode === 'hub'} disabled={busy || loading} title="1번 패인(lead)과 나머지 패인 전체를 양방향 연결하고 환경 변수를 일괄 주입합니다" onClick={() => { void runBusy(() => onQuickLink('hub')); }}>리드 중심 연결</Button>
+      <Button size="sm" variant={activeMode === 'mesh' ? 'primary' : undefined} aria-pressed={activeMode === 'mesh'} disabled={busy || loading} title="열린 모든 패인을 서로 양방향 연결하고 환경 변수를 일괄 주입합니다" onClick={() => { void runBusy(() => onQuickLink('mesh')); }}>전체 상호 연결</Button>
       {edges.length > 0 && <Button size="sm" variant="ghost" disabled={busy || loading} onClick={() => { void runBusy(() => onQuickLink('clear')); }}>모두 해제</Button>}
     </div>}
 

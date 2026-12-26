@@ -4,6 +4,7 @@ import {
   buildMcpConfigSnippet,
   defaultPaneAlias,
   describePanePositions,
+  detectQuickLinkMode,
   edgePermissionBetween,
   planQuickLinkEdges,
   resolveLinkApiBase,
@@ -38,6 +39,14 @@ describe('pane-link-ui helpers', () => {
       { fromSessionId: 's2', toSessionId: 's3', permission: 'bidirectional' },
     ]);
     expect(planQuickLinkEdges(['s1'], 'hub')).toEqual([]);
+  });
+
+  it('detects active quick-link mode from current edges', () => {
+    const ids = ['s1', 's2', 's3', 's4'];
+    expect(detectQuickLinkMode(ids, [])).toBe('none');
+    expect(detectQuickLinkMode(ids, planQuickLinkEdges(ids, 'hub'))).toBe('hub');
+    expect(detectQuickLinkMode(ids, planQuickLinkEdges(ids, 'mesh'))).toBe('mesh');
+    expect(detectQuickLinkMode(ids, [{ fromSessionId: 's1', toSessionId: 's2', permission: 'send' }])).toBe('custom');
   });
   it('builds a valid MCP server config JSON snippet', () => {
     const raw = buildMcpConfigSnippet({
