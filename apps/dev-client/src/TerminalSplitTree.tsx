@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { detectDropEdge, type DropEdge, type PaneNode, type PaneSplit } from './pane-tree.js';
 import { clampTermSplitRatio, resizeTermSplitWithKey } from './terminal-split.js';
 
@@ -15,9 +15,12 @@ export interface TerminalSplitTreeProps {
 const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 /**
- * Stable slot wrapper for one pane. Using an effect instead of an inline callback
- * ref ensures parent re-renders (e.g. 5s metrics polling) never detach the portal
- * host div into the hidden parking container and blur xterm's focused textarea.
+ * Stable slot wrapper for one pane.
+ * - Attaches the portal host div via layout effect so parent re-renders never
+ *   detach it and blur xterm.
+ * - Uses native DOM drag listeners (not React synthetic events) because the
+ *   terminal content inside the slot is rendered via createPortal, whose React
+ *   events bubble to the portal's React parent rather than this DOM ancestor.
  */
 function LeafSlot({
   paneId,
@@ -30,6 +33,11 @@ function LeafSlot({
 }) {
   const slotRef = useRef<HTMLDivElement | null>(null);
   const [dropEdge, setDropEdge] = useState<DropEdge | null>(null);
+  const onDropHostRef = useRef(onDropHost);
+  onDropHostRef.current = onDropHost;
+  const dropEdgeRef = useRef<DropEdge | null>(null);
+  dropEdgeRef.current = dropEdge;
+
   useIsoLayoutEffect(() => {
     const el = slotRef.current;
     if (!el) return;
@@ -37,38 +45,51 @@ function LeafSlot({
     return () => attachSlot(paneId, null);
   }, [paneId, attachSlot]);
 
-  const carriesHost = (event: ReactDragEvent<HTMLDivElement>) =>
-    Boolean(onDropHost) && Array.from(event.dataTransfer?.types ?? []).includes(HOST_DRAG_MIME);
+  useEffect(() => {
+    const el = slotRef.current;
+    if (!el) return;
+    const carriesHost = (event: DragEvent) =>
+      Boolean(onDropHostRef.current) && Array.from(event.dataTransfer?.types ?? []).includes(HOST_DRAG_MIME);
 
-  const onDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
-    if (!carriesHost(event)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const edge = detectDropEdge((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
-    setDropEdge((current) => (current === edge ? current : edge));
-  };
+    const onDragOver = (event: DragEvent) => {
+      if (!carriesHost(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const edge = detectDropEdge((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
+      setDropEdge((current) => (current === edge ? current : edge));
+    };
 
-  const onDragLeave = (event: ReactDragEvent<HTMLDivElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropEdge(null);
-  };
+    const onDragLeave = (event: DragEvent) => {
+      if (!el.contains(event.relatedTarget as Node | null)) setDropEdge(null);
+    };
 
-  const onDrop = (event: ReactDragEvent<HTMLDivElement>) => {
-    if (!onDropHost) return;
-    const hostId = event.dataTransfer?.getData(HOST_DRAG_MIME);
-    if (!hostId) { setDropEdge(null); return; }
-    event.preventDefault();
-    event.stopPropagation();
-    const rect = event.currentTarget.getBoundingClientRect();
-    const edge = rect.width && rect.height
-      ? detectDropEdge((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height)
-      : (dropEdge ?? 'right');
-    setDropEdge(null);
-    onDropHost(paneId, hostId, edge);
-  };
+    const onDrop = (event: DragEvent) => {
+      if (!onDropHostRef.current) return;
+      const hostId = event.dataTransfer?.getData(HOST_DRAG_MIME);
+      if (!hostId) { setDropEdge(null); return; }
+      event.preventDefault();
+      event.stopPropagation();
+      const rect = el.getBoundingClientRect();
+      const edge = rect.width && rect.height
+        ? detectDropEdge((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height)
+        : (dropEdgeRef.current ?? 'right');
+      setDropEdge(null);
+      onDropHostRef.current(paneId, hostId, edge);
+    };
 
-  return <div className="rd-pane-slot" data-pane-id={paneId} ref={slotRef} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+    el.addEventListener('dragover', onDragOver);
+    el.addEventListener('dragleave', onDragLeave);
+    el.addEventListener('drop', onDrop);
+    return () => {
+      el.removeEventListener('dragover', onDragOver);
+      el.removeEventListener('dragleave', onDragLeave);
+      el.removeEventListener('drop', onDrop);
+    };
+  }, [paneId]);
+
+  return <div className="rd-pane-slot" data-pane-id={paneId} ref={slotRef}>
     {dropEdge && <div className="rd-pane-drop-preview" data-edge={dropEdge} aria-hidden="true" />}
   </div>;
 }
