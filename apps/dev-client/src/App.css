@@ -404,7 +404,7 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-sftp-pane .rd-file-filter-row { padding: 3px 6px; background: var(--rd-panel-2); }
 .rd-sftp-pane .rd-file-filter { min-height: 26px; height: 26px; border-radius: var(--rd-radius); }
 .rd-root .rd-tool[aria-pressed="true"] { background: var(--rd-selected); color: var(--rd-accent-strong); }
-.rd-file-head { display: grid; grid-template-columns: 30px minmax(0, 1fr) 104px 76px 36px; align-items: center; gap: 0; min-height: 28px; padding: 0 6px; border-bottom: 1px solid var(--rd-border); background: var(--rd-panel); }
+.rd-file-head { display: grid; grid-template-columns: 30px minmax(0, 1fr) 104px 76px 36px; align-items: center; gap: 0; min-height: 28px; padding: 0 6px; border-bottom: 1px solid var(--rd-border); background: var(--rd-panel); user-select: none; -webkit-user-select: none; }
 .rd-file-th { min-height: 24px; padding: 0 5px; border: 0; background: transparent; color: var(--rd-muted); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; text-align: left; cursor: pointer; }
 @media (hover: hover) {
   .rd-file-th:hover {
@@ -419,7 +419,7 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-filelist { flex: 1 1 auto; min-height: 0; list-style: none; margin: 0; padding: 4px; overflow: auto; position: relative; }
 .rd-filelist.is-drop { outline: 2px dashed var(--rd-accent); outline-offset: -4px; background: var(--rd-selected); }
 .rd-filelist.is-drop::after { content: "여기에 놓아 업로드"; position: sticky; bottom: 10px; display: block; text-align: center; color: var(--rd-accent-strong); font-weight: 600; pointer-events: none; }
-.rd-file-row { min-height: 36px; display: grid; grid-template-columns: 30px minmax(0, 1fr) 104px 76px 36px; align-items: center; gap: 0; border-radius: 4px; padding: 0 6px; }
+.rd-file-row { min-height: 36px; display: grid; grid-template-columns: 30px minmax(0, 1fr) 104px 76px 36px; align-items: center; gap: 0; border-radius: 4px; padding: 0 6px; cursor: pointer; user-select: none; -webkit-user-select: none; }
 @media (hover: hover) {
   .rd-file-row:hover {
     background: var(--rd-hover);
