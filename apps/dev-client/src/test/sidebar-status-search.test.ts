@@ -100,12 +100,13 @@ describe('metricsSegments — boot-mount filtering and severity tones', () => {
 });
 
 describe('App SSR — tab bar (renderToString)', () => {
-  it('shows the empty-tab hint and the always-available quick-connect opener', async () => {
+  it('shows no empty-tab hint and keeps the always-available quick-connect opener', async () => {
     const React = await import('react');
     const { renderToString } = await import('react-dom/server');
     const { App } = await import('../App.js');
     const html = renderToString(React.createElement(App)).replace(/<!-- -->/g, '');
-    expect(html).toContain('호스트를 누르면 열기 · + 추가 탭');
+    expect(html).not.toContain('호스트를 누르면');
+    expect(html).not.toContain('rd-tabs-hint');
     expect(html).toContain('class="ui-btn ui-btn--ghost ui-btn--sm rd-tabs-quick"');
     expect(html).toContain('aria-label="빠른 연결"');
     expect(html).toContain('rd-quick-kbd');

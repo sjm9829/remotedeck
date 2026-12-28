@@ -69,7 +69,7 @@ describe('App — same-origin (production) UI contract', () => {
     expect(html).toContain('+ 호스트');
     expect(html).toContain('role="tablist"');
     expect(html).toContain('aria-label="서버 세션"');
-    expect(html).toContain('호스트를 누르면 열기');
+    expect(html).not.toContain('호스트를 누르면');
   });
 
   it('provides accessible labels on the primary controls', async () => {
@@ -192,7 +192,7 @@ describe('App — destructive-confirm modals (renderToString)', () => {
     const panel = welcomePanel('ready', 15);
     expect(panel.title).toContain('15개');
     expect(panel.action).toBe('호스트 추가');
-    expect(panel.body).toContain('호스트를 누르면');
+    expect(panel.body).toBeUndefined();
   });
 });
 

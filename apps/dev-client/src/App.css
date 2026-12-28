@@ -234,7 +234,6 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 .rd-tab-led--connecting { background: var(--rd-warn); animation: rd-pulse 1s ease-in-out infinite; }
 .rd-tab-led--error { background: var(--rd-danger); }
 @keyframes rd-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
-.rd-tabs-hint { margin: 0 0 0 var(--space-2); color: var(--rd-faint); white-space: nowrap; font-size: 11px; }
 /* Fast-connect palette opener pinned to the tab bar's right edge; flex 0 0 auto
    keeps it clear of the host-overlay-bar's right padding. */
 .rd-tabs-quick { flex: 0 0 auto; margin-left: auto; }
@@ -568,6 +567,7 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-welcome-icon { width: 58px; height: 58px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 16px; color: var(--rd-fg-strong); font-size: 25px; background: var(--rd-panel-2); }
 .rd-welcome h1 { color: var(--rd-fg-strong); font-size: 19px; font-weight: 600; margin: 18px 0 5px; }
 .rd-welcome p { margin: 0 0 20px; }
+.rd-welcome h1:not(:has(+ p)) { margin-bottom: 20px; }
 .rd-welcome-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .rd-welcome-hosts { width: min(760px, 100%); margin: 0 0 18px; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .rd-host-card { width: 100%; min-height: 58px; display: flex; align-items: center; gap: 11px; padding: 8px 13px; border: 0; border-radius: 14px; background: var(--glass-surface); box-shadow: var(--glass-shadow); text-align: left; -webkit-backdrop-filter: blur(var(--glass-blur)); backdrop-filter: blur(var(--glass-blur)); }
@@ -705,7 +705,6 @@ html[data-host-overlay] .rd-session-tabs {
   /* Drawer: clear the notch and rounded corners in the embed. */
   .rd-hosts { padding-top: var(--safe-top); padding-left: var(--safe-left); }
   .rd-stage { width: 100%; height: 100%; }
-  .rd-tabs-hint { display: none; }
   .rd-target { flex: 1 1 160px; }
 }
 
@@ -778,7 +777,6 @@ html[data-host-overlay] .rd-session-tabs {
   /* With no session tabs the app bar shows the title next to the drawer toggle;
      the quick-connect button moves to the right (left of the host-overlay pad). */
   .rd-tabs-title { display: inline; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-15); color: var(--rd-fg-strong); font-weight: 600; }
-  .rd-tabs-hint { display: none; }
 }
 
 /* Touch devices have no hover: keep every row action reachable with comfortable targets. */
@@ -944,6 +942,7 @@ html[data-host-overlay] .rd-session-tabs {
   .rd-welcome-icon { width: 46px; height: 46px; border-radius: 12px; }
   .rd-welcome h1 { margin: 10px 0 3px; font-size: 17px; }
   .rd-welcome p { margin: 0 0 10px; font-size: 12px; }
+  .rd-welcome h1:not(:has(+ p)) { margin-bottom: 10px; }
   .rd-resume { margin-bottom: 10px; }
   .rd-resume .rd-resume-note { margin-bottom: 5px; }
   .rd-welcome-hosts { margin-bottom: 10px; gap: 6px; }
