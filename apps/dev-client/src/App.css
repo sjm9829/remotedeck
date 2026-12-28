@@ -148,7 +148,8 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
   }
 }
 /* Compact host rows and folders (app-frame nav item: 36px, 10px inset) */
-.rd-host-open { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--control-md); border: 0; background: transparent; padding: 0 10px; text-align: left; }
+/* 2026-12-29: 44px rows with a clear gap between name and address, so a long list stays readable. */
+.rd-host-open { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--control-lg); border: 0; background: transparent; padding: 0 10px; text-align: left; }
 .rd-host-led { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; border: 1px solid var(--rd-faint); transition: background-color 160ms, box-shadow 160ms; }
 .rd-host-led.trusted { border-color: var(--rd-ok); background: var(--rd-ok); }
 .rd-host-led--connected { border-color: var(--rd-ok); background: var(--rd-ok); box-shadow: 0 0 6px color-mix(in srgb, var(--rd-ok) 50%, transparent); }
@@ -159,7 +160,7 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 .rd-host-led--unreachable { border-color: color-mix(in srgb, var(--rd-danger) 55%, transparent); background: color-mix(in srgb, var(--rd-danger) 55%, transparent); }
 .rd-host-copy { min-width: 0; display: block; }
 .rd-host-copy strong, .rd-host-card-copy strong { display: flex; align-items: center; gap: 5px; min-width: 0; }
-.rd-host-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-muted); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; margin-top: 1px; }
+.rd-host-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-muted); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; margin-top: 3px; }
 .rd-host-copy strong { font-weight: 600; }
 .rd-host-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-protocol-icon { display: inline-grid; place-items: center; flex: 0 0 auto; color: var(--rd-muted); }
@@ -177,7 +178,7 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 .rd-host-warn { flex: 0 0 auto; margin-left: 0; color: var(--rd-warn); font-size: 11px; font-weight: 400; cursor: help; }
 .rd-host-badge { flex: 0 0 auto; margin-left: 0; padding: 0 6px; border-radius: 999px; background: var(--rd-accent); color: var(--rd-on-accent); font-size: 10px; font-style: normal; font-weight: 600; vertical-align: 1px; }
 .rd-chip { padding: 1px 7px; border: 1px solid transparent; border-radius: 999px; background: var(--rd-chip); color: var(--rd-fg-2); font-size: 10px; line-height: 1.5; }
-.rd-host-list li.rd-folder { display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: center; margin-top: 2px; }
+.rd-host-list li.rd-folder { display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: center; margin-top: var(--space-2); }
 .rd-folder-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--control-md); padding: 0 10px; border: 0; background: transparent; color: var(--rd-fg-2); text-align: left; }
 .rd-folder-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
 @media (hover: hover) {
