@@ -84,8 +84,8 @@ describe('collapsed folders preference', () => {
 
 import { SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, clampSidebarWidth, loadSidebarWidth, resizeSidebarWithKey, saveSidebarWidth } from '../terminal-prefs.js';
 describe('sidebar width preference', () => {
-  it('clamps, steps with the keyboard, and defaults to 240', () => {
-    expect(SIDEBAR_WIDTH_DEFAULT).toBe(240);
+  it('clamps, steps with the keyboard, and defaults to 268', () => {
+    expect(SIDEBAR_WIDTH_DEFAULT).toBe(268);
     expect(clampSidebarWidth(20)).toBe(SIDEBAR_WIDTH_MIN);
     expect(clampSidebarWidth(9999)).toBe(SIDEBAR_WIDTH_MAX);
     expect(clampSidebarWidth(Number.NaN)).toBe(SIDEBAR_WIDTH_DEFAULT);

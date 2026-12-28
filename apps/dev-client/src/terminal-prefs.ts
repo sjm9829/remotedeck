@@ -78,8 +78,8 @@ export function saveSidebarHidden(hidden: boolean): void {
   writePrefs({ sidebarHidden: hidden });
 }
 
-/** Host-list sidebar width bounds (px). The 240px default matches the app-frame nav. */
-export const SIDEBAR_WIDTH_DEFAULT = 240;
+/** Host-list sidebar width bounds (px). 268px fits typical host labels without ellipsis. */
+export const SIDEBAR_WIDTH_DEFAULT = 268;
 export const SIDEBAR_WIDTH_MIN = 180;
 export const SIDEBAR_WIDTH_MAX = 480;
 
