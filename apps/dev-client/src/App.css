@@ -163,9 +163,6 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 .rd-host-copy strong { font-weight: 600; }
 .rd-host-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-protocol-icon { display: inline-grid; place-items: center; flex: 0 0 auto; color: var(--rd-muted); }
-.rd-protocol-icon--ssh { color: var(--rd-muted); }
-.rd-protocol-icon--vnc { color: var(--rd-accent); }
-.rd-protocol-icon--rdp { color: var(--rd-ok); }
 .rd-host-new-tab { color: var(--rd-muted); }
 /* Desktop: "+" opens another tab of the same host — secondary enough to stay
    toned down until the row matters (hover, selection, keyboard focus). */
