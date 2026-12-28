@@ -28,7 +28,7 @@ export function stepFontSize(current: number, delta: number): number {
   return clampFontSize(current + delta);
 }
 
-type Prefs = { fontSize?: unknown; dock?: unknown; sidebarHidden?: unknown; collapsedFolders?: unknown };
+type Prefs = { fontSize?: unknown; dock?: unknown; sidebarHidden?: unknown; sidebarWidth?: unknown; collapsedFolders?: unknown };
 
 function readPrefs(): Prefs {
   try {
@@ -76,6 +76,33 @@ export function loadSidebarHidden(): boolean {
 
 export function saveSidebarHidden(hidden: boolean): void {
   writePrefs({ sidebarHidden: hidden });
+}
+
+/** Host-list sidebar width bounds (px). The 240px default matches the app-frame nav. */
+export const SIDEBAR_WIDTH_DEFAULT = 240;
+export const SIDEBAR_WIDTH_MIN = 180;
+export const SIDEBAR_WIDTH_MAX = 480;
+
+export function clampSidebarWidth(width: number): number {
+  if (!Number.isFinite(width)) return SIDEBAR_WIDTH_DEFAULT;
+  return Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, Math.round(width)));
+}
+
+export function resizeSidebarWithKey(width: number, key: string): number {
+  if (key === 'ArrowLeft') return clampSidebarWidth(width - 16);
+  if (key === 'ArrowRight') return clampSidebarWidth(width + 16);
+  if (key === 'Home') return SIDEBAR_WIDTH_MIN;
+  if (key === 'End') return SIDEBAR_WIDTH_MAX;
+  return width;
+}
+
+export function loadSidebarWidth(): number {
+  const { sidebarWidth } = readPrefs();
+  return typeof sidebarWidth === 'number' && Number.isFinite(sidebarWidth) ? clampSidebarWidth(sidebarWidth) : SIDEBAR_WIDTH_DEFAULT;
+}
+
+export function saveSidebarWidth(width: number): void {
+  writePrefs({ sidebarWidth: clampSidebarWidth(width) });
 }
 
 /**

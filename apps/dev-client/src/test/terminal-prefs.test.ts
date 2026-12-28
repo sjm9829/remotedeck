@@ -81,3 +81,31 @@ describe('collapsed folders preference', () => {
     expect(loadCollapsedFolders()).toBeNull();
   });
 });
+
+import { SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, clampSidebarWidth, loadSidebarWidth, resizeSidebarWithKey, saveSidebarWidth } from '../terminal-prefs.js';
+describe('sidebar width preference', () => {
+  it('clamps, steps with the keyboard, and defaults to 240', () => {
+    expect(SIDEBAR_WIDTH_DEFAULT).toBe(240);
+    expect(clampSidebarWidth(20)).toBe(SIDEBAR_WIDTH_MIN);
+    expect(clampSidebarWidth(9999)).toBe(SIDEBAR_WIDTH_MAX);
+    expect(clampSidebarWidth(Number.NaN)).toBe(SIDEBAR_WIDTH_DEFAULT);
+    expect(clampSidebarWidth(301.4)).toBe(301);
+    expect(resizeSidebarWithKey(240, 'ArrowRight')).toBe(256);
+    expect(resizeSidebarWithKey(240, 'ArrowLeft')).toBe(224);
+    expect(resizeSidebarWithKey(SIDEBAR_WIDTH_MIN, 'ArrowLeft')).toBe(SIDEBAR_WIDTH_MIN);
+    expect(resizeSidebarWithKey(240, 'Home')).toBe(SIDEBAR_WIDTH_MIN);
+    expect(resizeSidebarWithKey(240, 'End')).toBe(SIDEBAR_WIDTH_MAX);
+    expect(resizeSidebarWithKey(240, 'a')).toBe(240);
+  });
+  it('round-trips and ignores junk without clobbering other prefs', () => {
+    expect(loadSidebarWidth()).toBe(SIDEBAR_WIDTH_DEFAULT);
+    saveFontSize(16);
+    saveSidebarWidth(320);
+    expect(loadSidebarWidth()).toBe(320);
+    expect(loadFontSize()).toBe(16);
+    store.set('remotedeck:prefs:v1', '{"sidebarWidth":"wide"}');
+    expect(loadSidebarWidth()).toBe(SIDEBAR_WIDTH_DEFAULT);
+    store.set('remotedeck:prefs:v1', '{"sidebarWidth":9999}');
+    expect(loadSidebarWidth()).toBe(SIDEBAR_WIDTH_MAX);
+  });
+});

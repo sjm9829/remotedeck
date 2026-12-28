@@ -1,5 +1,6 @@
 // Small stroke icons for the file browser (inline SVG, inherit currentColor).
 import type { ReactNode } from 'react';
+import type { HostProtocol } from '@remotedeck/types';
 
 function Svg({ children, size = 16, className }: { children: ReactNode; size?: number; className?: string }) {
   return <svg className={className} width={size ?? 16} height={size ?? 16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{children}</svg>;
@@ -24,6 +25,16 @@ export const IconClose = ({ size }: IconSize) => <Svg size={size}><path d="m6 6 
 export const IconChevronRight = ({ size }: IconSize) => <Svg size={size}><path d="m9 6 6 6-6 6" /></Svg>;
 export const IconWarning = ({ size }: IconSize) => <Svg size={size}><path d="M10.3 4 2.6 17.6a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0z" /><path d="M12 9.5V14" /><path d="M12 17.3h.01" /></Svg>;
 export const IconTerminal = ({ size }: IconSize) => <Svg size={size}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="m7 9 3.5 3L7 15" /><path d="M13 15h4" /></Svg>;
+export const IconVnc = ({ size }: IconSize) => <Svg size={size}><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8" /><path d="M12 16v4" /></Svg>;
+export const IconRdp = ({ size }: IconSize) => <Svg size={size}><rect x="2.5" y="4" width="14" height="11" rx="2" /><path d="M16.5 9h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-3" /></Svg>;
+
+export const PROTOCOL_LABELS: Record<HostProtocol, string> = { ssh: 'SSH', vnc: 'VNC', rdp: 'RDP' };
+
+export function HostProtocolIcon({ protocol, size = 13 }: { protocol: HostProtocol; size?: number }) {
+  const label = PROTOCOL_LABELS[protocol];
+  const icon = protocol === 'ssh' ? <IconTerminal size={size} /> : protocol === 'vnc' ? <IconVnc size={size} /> : <IconRdp size={size} />;
+  return <span className={`rd-protocol-icon rd-protocol-icon--${protocol}`} role="img" aria-label={label} title={label}>{icon}</span>;
+}
 export const IconBolt = ({ size }: IconSize) => <Svg size={size}><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" /></Svg>;
 export const IconMore = () => <Svg><circle cx="5" cy="12" r="1.3" fill="currentColor" /><circle cx="12" cy="12" r="1.3" fill="currentColor" /><circle cx="19" cy="12" r="1.3" fill="currentColor" /></Svg>;
 export const IconEye = ({ size }: IconSize) => <Svg size={size}><path d="M2.5 12S6 6.2 12 6.2 21.5 12 21.5 12 18 17.8 12 17.8 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.6" /></Svg>;

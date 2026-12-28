@@ -6,7 +6,7 @@ import type { Host } from '@remotedeck/types';
 import { folderOf } from './host-folders.js';
 import { hostLedLabel, type HostLedStatus } from './host-status.js';
 import { rankQuickConnect, type IsArchivedHost } from './quick-connect.js';
-import { IconClose, IconPlus, IconSearch } from './icons.js';
+import { HostProtocolIcon, IconClose, IconPlus, IconSearch } from './icons.js';
 import { Button } from './vendor/jmlab-ui/react/Button.js';
 
 export interface QuickConnectProps {
@@ -78,9 +78,9 @@ export function QuickConnect({ hosts, recent, statusOf, isArchived, onClose, onS
             className="rd-quick-row" data-active={index === active}
             onMouseEnter={() => setActive(index)} onClick={() => onSelect(host)}>
             <span className={`rd-host-led rd-host-led--${status}`} role="img" aria-label={hostLedLabel(status)} />
+            <HostProtocolIcon protocol={host.protocol} />
             <span className="rd-quick-name">{host.name}</span>
             <span className="rd-quick-addr">{host.username}@{host.hostname}:{host.port}</span>
-            {host.protocol !== 'ssh' && <span className="rd-chip">{host.protocol === 'rdp' ? 'RDP' : 'VNC'}</span>}
             {folder && <span className="rd-chip">{folder}</span>}
           </li>;
         })}

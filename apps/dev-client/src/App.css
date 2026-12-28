@@ -103,9 +103,17 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 .rd-dev summary { color: var(--rd-muted); cursor: pointer; }
 .rd-dev-body { display: flex; gap: 10px; padding: 7px 0; }
 .rd-dev-body label { display: flex; align-items: center; gap: 6px; }
-.rd-main { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: var(--app-nav-w) minmax(0, 1fr); overflow: hidden; overflow: clip; }
+.rd-main { position: relative; flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: var(--app-nav-w) minmax(0, 1fr); overflow: hidden; overflow: clip; }
 .rd-main[data-sidebar="hidden"] { grid-template-columns: 0 minmax(0, 1fr); }
 .rd-main[data-sidebar="hidden"] .rd-hosts { visibility: hidden; overflow: hidden; border-right: 0; }
+
+/* Desktop sidebar width handle: a 6px grab strip centered on the sidebar edge. */
+.rd-sidebar-resizer { position: absolute; top: 0; bottom: 0; width: 6px; z-index: 3; cursor: col-resize; touch-action: none; }
+.rd-sidebar-resizer::after { content: ""; position: absolute; inset: 0; background: transparent; transition: background-color 120ms; }
+@media (hover: hover) {
+  .rd-sidebar-resizer:hover::after { background: color-mix(in srgb, var(--rd-accent) 45%, transparent); }
+}
+.rd-sidebar-resizer:focus-visible::after { background: color-mix(in srgb, var(--rd-accent-strong) 55%, transparent); }
 
 /* Sidebar: the app-frame nav column — 240px wide, full-bleed, separated by a 1px --border-soft line. */
 .rd-hosts { min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--border-soft); background: var(--glass-surface); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); backdrop-filter: blur(var(--glass-blur)) saturate(140%); box-shadow: inset 0 1px 0 var(--glass-highlight); }
@@ -149,9 +157,14 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 .rd-host-led--reachable { border-color: color-mix(in srgb, var(--rd-ok) 55%, transparent); background: color-mix(in srgb, var(--rd-ok) 55%, transparent); }
 .rd-host-led--unreachable { border-color: color-mix(in srgb, var(--rd-danger) 55%, transparent); background: color-mix(in srgb, var(--rd-danger) 55%, transparent); }
 .rd-host-copy { min-width: 0; display: block; }
-.rd-host-copy strong, .rd-host-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-host-copy strong, .rd-host-card-copy strong { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.rd-host-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-muted); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; margin-top: 1px; }
 .rd-host-copy strong { font-weight: 600; }
-.rd-host-copy small { color: var(--rd-muted); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; margin-top: 1px; }
+.rd-host-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-protocol-icon { display: inline-grid; place-items: center; flex: 0 0 auto; color: var(--rd-muted); }
+.rd-protocol-icon--ssh { color: var(--rd-muted); }
+.rd-protocol-icon--vnc { color: var(--rd-accent); }
+.rd-protocol-icon--rdp { color: var(--rd-ok); }
 .rd-host-new-tab { color: var(--rd-muted); }
 /* Desktop: "+" opens another tab of the same host — secondary enough to stay
    toned down until the row matters (hover, selection, keyboard focus). */
@@ -163,8 +176,8 @@ textarea { min-height: 112px; padding-block: 8px; resize: vertical; font-family:
 }
 .rd-host-edit { visibility: hidden; }
 .rd-host-list li:hover .rd-host-edit, .rd-host-edit:focus-visible, .rd-host-list li[data-selected="true"] .rd-host-edit { visibility: visible; }
-.rd-host-warn { margin-left: 6px; color: var(--rd-warn); font-size: 11px; font-weight: 400; cursor: help; }
-.rd-host-badge { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--rd-accent); color: var(--rd-on-accent); font-size: 10px; font-style: normal; font-weight: 600; vertical-align: 1px; }
+.rd-host-warn { flex: 0 0 auto; margin-left: 0; color: var(--rd-warn); font-size: 11px; font-weight: 400; cursor: help; }
+.rd-host-badge { flex: 0 0 auto; margin-left: 0; padding: 0 6px; border-radius: 999px; background: var(--rd-accent); color: var(--rd-on-accent); font-size: 10px; font-style: normal; font-weight: 600; vertical-align: 1px; }
 .rd-chip { padding: 1px 7px; border: 1px solid transparent; border-radius: 999px; background: var(--rd-chip); color: var(--rd-fg-2); font-size: 10px; line-height: 1.5; }
 .rd-host-list li.rd-folder { display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: center; margin-top: 2px; }
 .rd-folder-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--control-md); padding: 0 10px; border: 0; background: transparent; color: var(--rd-fg-2); text-align: left; }
@@ -566,7 +579,7 @@ html[data-host-overlay] .rd-session-tabs {
 }
 .rd-host-card-copy { min-width: 0; display: grid; }
 .rd-host-card-copy strong, .rd-host-card-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rd-host-card-copy strong { color: var(--rd-fg); }
+.rd-host-card-copy strong { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--rd-fg); }
 .rd-host-card-copy small { margin-top: 2px; color: var(--rd-muted); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; }
 /* Resume sessions: detached/writer-free shells the server still holds. */
 .rd-resume { width: min(760px, 100%); margin: 0 0 18px; text-align: left; }

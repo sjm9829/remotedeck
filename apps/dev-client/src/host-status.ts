@@ -1,6 +1,7 @@
 // Host LED status shared by the sidebar host rows, the welcome cards and the
 // Quick Connect palette (DOM-free). One rule, one wording, everywhere.
 
+import type { Host } from '@remotedeck/types';
 import type { TabLiveStatus } from './host-order.js';
 
 export type HostLedStatus = TabLiveStatus | 'reachable' | 'unreachable';
@@ -18,6 +19,11 @@ export function hostLedStatus(live: TabLiveStatus | undefined, reach: HostReacha
   if (live && live !== 'idle') return live;
   if (reach) return reach.alive ? 'reachable' : 'unreachable';
   return 'idle';
+}
+
+/** Host key trust is SSH-only: VNC/RDP hosts never verify an SSH host key. */
+export function needsHostKeyWarning(host: Pick<Host, 'protocol' | 'hostKeyTrusted'>): boolean {
+  return host.protocol === 'ssh' && !host.hostKeyTrusted;
 }
 
 /** The human label for a LED status; `reach.code` names why a probe failed. */
