@@ -563,7 +563,9 @@ html[data-host-overlay] .rd-session-tabs {
 }
 
 /* ---- Welcome ---- */
-.rd-welcome { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; padding: 30px; text-align: center; color: var(--rd-muted); background: transparent; overflow: auto; }
+/* 2026-12-29: a definite single column so the recent-host grid resolves
+   width:100% against the screen, not a shrink-to-fit track. */
+.rd-welcome { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-content: center; justify-items: center; padding: 30px; text-align: center; color: var(--rd-muted); background: transparent; overflow: auto; }
 .rd-welcome-icon { width: 58px; height: 58px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 16px; color: var(--rd-fg-strong); font-size: 25px; background: var(--rd-panel-2); }
 .rd-welcome h1 { color: var(--rd-fg-strong); font-size: 19px; font-weight: 600; margin: 18px 0 5px; }
 .rd-welcome p { margin: 0 0 20px; }
@@ -786,6 +788,7 @@ html[data-host-overlay] .rd-session-tabs {
   .rd-host-edit { visibility: visible; }
   .rd-host-list .ui-btn--icon, .rd-row-more.ui-btn--icon, .rd-host-status .ui-btn--icon { width: 40px; min-width: 40px; min-height: 40px; }
   .rd-host-list li { grid-template-columns: minmax(0, 1fr) 40px 40px; }
+  .rd-host-list li.rd-folder { grid-template-columns: minmax(0, 1fr) 40px; }
   .rd-host-open { min-height: 48px; }
   .rd-resume button { min-height: 40px; }
   .rd-session-tab, .rd-session-tab > button { min-height: 0; }
