@@ -569,17 +569,19 @@ html[data-host-overlay] .rd-session-tabs {
 .rd-welcome p { margin: 0 0 20px; }
 .rd-welcome h1:not(:has(+ p)) { margin-bottom: 20px; }
 .rd-welcome-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.rd-welcome-hosts { width: min(760px, 100%); margin: 0 0 18px; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
-.rd-host-card { width: 100%; min-height: 58px; display: flex; align-items: center; gap: 11px; padding: 8px 13px; border: 0; border-radius: 14px; background: var(--glass-surface); box-shadow: var(--glass-shadow); text-align: left; -webkit-backdrop-filter: blur(var(--glass-blur)); backdrop-filter: blur(var(--glass-blur)); }
+/* 2026-12-29: roomier recent-host cards — taller rows, wider columns and
+   larger endpoint text so long names stay readable beside the folder chip. */
+.rd-welcome-hosts { width: min(760px, 100%); margin: 0 0 20px; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.rd-host-card { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 11px 14px; border: 0; border-radius: 14px; background: var(--glass-surface); box-shadow: var(--glass-shadow); text-align: left; -webkit-backdrop-filter: blur(var(--glass-blur)); backdrop-filter: blur(var(--glass-blur)); }
 @media (hover: hover) {
   .rd-host-card:hover {
     background: var(--glass-surface-strong);
   }
 }
-.rd-host-card-copy { min-width: 0; display: grid; }
+.rd-host-card-copy { min-width: 0; display: grid; row-gap: 1px; }
 .rd-host-card-copy strong, .rd-host-card-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rd-host-card-copy strong { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--rd-fg); }
-.rd-host-card-copy small { margin-top: 2px; color: var(--rd-muted); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.rd-host-card-copy strong { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--rd-fg); font-size: 13px; }
+.rd-host-card-copy small { margin-top: 3px; color: var(--rd-muted); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; }
 /* Resume sessions: detached/writer-free shells the server still holds. */
 .rd-resume { width: min(760px, 100%); margin: 0 0 18px; text-align: left; }
 .rd-resume h2 { color: var(--rd-fg-strong); font-size: 13px; font-weight: 600; margin: 0 0 4px; }
@@ -945,8 +947,8 @@ html[data-host-overlay] .rd-session-tabs {
   .rd-welcome h1:not(:has(+ p)) { margin-bottom: 10px; }
   .rd-resume { margin-bottom: 10px; }
   .rd-resume .rd-resume-note { margin-bottom: 5px; }
-  .rd-welcome-hosts { margin-bottom: 10px; gap: 6px; }
-  .rd-host-card { padding: 9px 12px; }
+  .rd-welcome-hosts { margin-bottom: 10px; gap: 8px; }
+  .rd-host-card { padding: 10px 12px; }
   .rd-welcome-actions { margin-bottom: 0; }
 }
 
