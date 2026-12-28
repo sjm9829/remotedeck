@@ -35,7 +35,7 @@ button.bg-info[data-glass-host] {
   color: var(--primary-text);
 }
 :root button.send.bg-info[data-glass-host]:disabled {
-  background: var(--surface-3);
+  background: var(--surface);
   color: var(--faint);
 }
 /* 2026-12-14: stop/delete read as red outline+text, not a solid red pill. */
@@ -370,8 +370,9 @@ button.new-thread:not([data-glass-host]),
   background: var(--primary-bg);
   color: var(--primary-text);
 }
+/* 2026-12-29: lighter than the gray primary fill, so disabled never reads stronger than enabled. */
 :root button.bg-info:not([data-glass-host]):disabled {
-  background: var(--surface-3);
+  background: var(--surface);
   color: var(--faint);
 }
 :root button.bg-danger:not([data-glass-host]) {

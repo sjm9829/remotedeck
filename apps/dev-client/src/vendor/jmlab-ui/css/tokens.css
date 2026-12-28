@@ -70,10 +70,10 @@
   /* 2026-12-14: flat primary/danger hover deepens the 12% tint to 20%. */
   --info-tint-hover: color-mix(in srgb, var(--info) 20%, transparent);
   --danger-tint-hover: color-mix(in srgb, var(--danger) 20%, transparent);
-  /* Primary button colours (2026-12-28): monochrome solid contrast (dark: light fill + dark text, light: dark fill + white text). */
-  --primary-bg: var(--accent);
-  --primary-bg-hover: var(--accent-hover);
-  --primary-text: var(--accent-text);
+  /* Primary button colours (2026-12-29): neutral gray fill, same as the secondary button (RemoteDeck "+ 호스트"). */
+  --primary-bg: var(--surface-2);
+  --primary-bg-hover: var(--surface-3);
+  --primary-text: var(--text-strong);
 
   --radius: 12px;
   --space-1: 4px;
