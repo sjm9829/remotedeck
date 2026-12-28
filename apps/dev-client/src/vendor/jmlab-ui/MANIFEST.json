@@ -1,7 +1,7 @@
 {
   "source": "jmlab-ui",
-  "commit": "dfe08fbfcc85f1d9b5a95c5a9bbc576d7e79656f",
-  "dirty": false,
+  "commit": "573ab7e1f8f18d44ea36a73f1bc67d4b29aba93d",
+  "dirty": true,
   "files": {
     "check-touch-hover.mjs": "f9e04830dc305225b7dd54a64d4f866fe5f2167d086b0b874153ddab36a6d530",
     "check-vendored.mjs": "059e751bfce6a12f1619957ba0dac0429857bf842e61aa055afa19f4cd40e8d7",
@@ -11,7 +11,7 @@
     "css/liquid-glass-surface.css": "ba3abc60502f2a93d8b3bfaca37ca2b8eaa0731a32ca41a63b03161c1d19be6f",
     "css/primitives.css": "0e48cd171037249fed2818724badc3f950019fa0be7538cbea7382cb15df41de",
     "css/tailwind-theme.css": "e104205b2e42368b230b59e2abafe95a945a1134d0ebbbbc5a2eb403ff7db6e7",
-    "css/tokens.css": "6c0d24d5ed9a41f72e83d7e58778771ad5ab00302903580955b1d7bd04367244",
+    "css/tokens.css": "5ebcd1506afdd835f9c03aaa4da4acd3006f8a53ff0785df66fdd6f97e2dd4fc",
     "liquid-glass/adapters/GlassSegmentedTabs.tsx": "be9aa65fd652b49191d89bffcf3a43d60b13d6ad326536b133d6f62a9acbeb75",
     "liquid-glass/dom-snapshot.ts": "842ae220581f48398dd6693b3b3a9b56f340a66170003cdedb034969cf2e2bae",
     "liquid-glass/engine.ts": "039cdf773335016243c7db7e60faf7038e555878bd8b6f34295e9a280acbd680",
