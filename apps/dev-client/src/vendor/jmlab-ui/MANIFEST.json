@@ -1,6 +1,6 @@
 {
   "source": "jmlab-ui",
-  "commit": "0f61a8fe4149c6c477997eaabd433cd6eb928b73",
+  "commit": "e7a9b98982d10c3fcc70e7bb2ad150d0ee8b6a7a",
   "dirty": false,
   "files": {
     "check-touch-hover.mjs": "f9e04830dc305225b7dd54a64d4f866fe5f2167d086b0b874153ddab36a6d530",
@@ -8,7 +8,7 @@
     "css/app-frame.css": "76422350c1b982a53c6333e5c975c27140d7dba2931295c3a5ddc883cc2c6207",
     "css/controls.css": "6b98db59c703002ed23b0dbf975e28194cda8cf0a9239986dc45da94cc60d2b0",
     "css/flat-controls.css": "08dbceb4b9080571857913f65f91d63434043f0788236d738c16849fdf89b48a",
-    "css/liquid-glass-surface.css": "747c278a84a7eca0625177d826a2b8115eed732589e7f8bc8bb4cebc195a5292",
+    "css/liquid-glass-surface.css": "b739949921f2251875d606b9b699110e498bfb195795a0260536fbce8e340917",
     "css/primitives.css": "0e48cd171037249fed2818724badc3f950019fa0be7538cbea7382cb15df41de",
     "css/tailwind-theme.css": "e104205b2e42368b230b59e2abafe95a945a1134d0ebbbbc5a2eb403ff7db6e7",
     "css/tokens.css": "8541f832f30307c31ab21fb9e33887376cad9f5170079a4ecabaf23236290eae",

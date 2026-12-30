@@ -198,6 +198,28 @@ button.bg-danger[data-glass-host] {
   box-shadow: var(--shadow-pop), inset 0 1px 0 var(--glass-highlight);
 }
 
+/* 2026-12-30: 폰의 아래 시트는 화면 절반을 덮고 그 위에서 글을 읽으므로,
+   뒤 목록이 비치지 않게 불투명한 면으로 둔다. */
+@media (max-width: 767px) {
+  :root .ui-sheet--bottom {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* 닫기는 제목 줄 오른쪽 끝의 글자다. 회색 네모로 제목보다 튀지 않게 한다. */
+  :root .ui-sheet.ui-sheet--bottom button.secondary.ui-sheet-close:not([data-glass-host]) {
+    margin-right: calc(-1 * var(--space-3));
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    font-size: var(--font-14);
+  }
+  /* 제목 줄의 44px 버튼이 이미 여백을 만든다. 본문이 여백을 또 더하지 않는다. */
+  :root .ui-sheet--bottom .ui-sheet-head + .ui-sheet-body {
+    padding-top: 0;
+  }
+}
+
 /* 5. 활성 내비게이션·스위치·채팅 내 말풍선·칩.
    2026-12-17: Inkwell의 app-nav-item/app-row.selected 와 같은 평면 선택 행
    (--surface-2, 그림자·블러 없음)으로 맞춘다. 유리는 크롬 표면에만 남긴다. */
