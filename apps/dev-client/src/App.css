@@ -719,7 +719,7 @@ html[data-host-overlay] .rd-session-tabs {
   .rd-sftp-vdivider { display: none; }
   .rd-sftp-duo { flex-direction: column; }
   .rd-search { height: var(--control-lg); flex: 0 0 var(--control-lg); }
-  .rd-session-tabs { height: var(--phone-head-h); flex-basis: var(--phone-head-h); padding-inline: 5px; }
+  .rd-session-tabs { height: var(--phone-head-h); flex-basis: var(--phone-head-h); padding-inline: var(--space-1); }
   .rd-session-tab { max-width: 78cqw; }
   .rd-session-tab > button[role="tab"] { max-width: 60cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* 2026-12-05: the bare ⚡ glyph and ☰ read smaller than every other app's
@@ -981,8 +981,10 @@ html[data-host-overlay] .rd-session-tabs {
 @container remote-deck (max-width: 767px) {
   .rd-session-tabs,
   .rd-hosts-head { height: var(--phone-head-h); flex-basis: var(--phone-head-h); }
+  /* Embedded: the same 57px box as every other app's header line. */
+  html[data-host-overlay] .rd-session-tabs { box-sizing: border-box; height: calc(max(var(--space-2), var(--safe-top)) + var(--control-lg) + var(--space-1) + 1px); flex-basis: auto; min-height: 0; padding-bottom: var(--space-1); }
   .rd-session-tabs > .rd-drawer-toggle { flex: 0 0 var(--control-lg); width: var(--control-lg); min-width: var(--control-lg); height: var(--control-lg); min-height: var(--control-lg); }
-  .rd-tabs-quick { min-height: var(--control-lg); }
+  .rd-tabs-quick { width: var(--control-lg); min-height: var(--control-lg); padding: 0; }
   .rd-desk-only { display: none; }
   .rd-host-card { background: transparent; border-radius: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .rd-welcome-hosts { gap: 0; overflow: hidden; border-radius: var(--radius-14); background: var(--glass-surface); }

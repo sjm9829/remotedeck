@@ -307,10 +307,17 @@ button.app-row[aria-selected="true"],
    carrying .host-overlay-bar, takes that height and keeps that width free, so
    the app bar is the screen's one header line. No mark (a standalone tab, a
    desktop-width Workbench) changes nothing. */
+/* 2026-12-30: one right edge for every app. The last header button sits 4px
+   (--space-1) before the page switcher, the same step as between the buttons
+   themselves. An app that sets its own header padding uses --host-head-pad and
+   never works it out again; three apps had three different gaps. */
+html[data-host-overlay] {
+  --host-head-pad: calc(var(--host-thread-pad, calc(var(--host-overlay-pad, 84px) - var(--space-3))) - var(--space-2));
+}
 html[data-host-overlay] .tool-shell-head,
 html[data-host-overlay] .host-overlay-bar {
   min-height: var(--host-head-h, var(--app-bar-h));
-  padding-right: var(--host-overlay-pad, var(--space-4));
+  padding-right: var(--host-head-pad);
 }
 
 /* Phone app bar height (2026-12-05): every app sized its first bar from its
@@ -330,5 +337,14 @@ html[data-host-overlay] .host-overlay-bar {
     padding-bottom: var(--space-1);
     flex-wrap: nowrap;
     align-items: center;
+  }
+  /* 2026-12-30: header buttons share one 4px step and one 22px glyph, so the
+     same button sits on the same spot in every app. The glyph gives back the
+     frame zoom, because the page switcher beside it is not zoomed. */
+  .tool-shell-head .tool-shell-actions { gap: var(--space-1); }
+  :root .tool-shell-head .tool-shell-actions button > svg,
+  :root .host-overlay-bar button > svg {
+    width: calc(22px / var(--host-ui-scale, 1));
+    height: calc(22px / var(--host-ui-scale, 1));
   }
 }
