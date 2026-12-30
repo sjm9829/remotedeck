@@ -32,7 +32,7 @@
 
 import { useEffect, useRef } from 'react'
 
-import { drawAround } from './dom-snapshot'
+import { drawAround, rectOf, zoomOf } from './dom-snapshot'
 import { GlassStyles } from './glass-layer'
 import { SPRINGS, clamp, getGlassEngine, lerp, stepSpring, surfaceColorOf, type GlassView, type Rgb, type Spring } from './engine'
 
@@ -91,7 +91,8 @@ function paintOptions(
   through: (own: string) => string,
   redraw: () => void,
 ) {
-  const o = root.getBoundingClientRect()
+  const zoom = zoomOf(root)
+  const o = rectOf(root, zoom)
   let lang: string | undefined
   try {
     lang = Intl.getCanonicalLocales(document.documentElement.lang)[0]
@@ -102,7 +103,7 @@ function paintOptions(
     if (el instanceof HTMLCanvasElement || el.hasAttribute('data-glass-highlight')) return
     const st = getComputedStyle(el)
     if (st.display === 'none' || st.visibility === 'hidden') return
-    const r = el.getBoundingClientRect()
+    const r = rectOf(el, zoom)
     const x = r.left - o.left
     const y = r.top - o.top
     if (el instanceof SVGSVGElement) {
@@ -133,7 +134,7 @@ function paintOptions(
       else if (n.nodeType === Node.TEXT_NODE && n.textContent?.trim()) {
         const range = document.createRange()
         range.selectNodeContents(n)
-        const m = range.getBoundingClientRect()
+        const m = rectOf(range, zoom)
         if (m.width < 1) continue
         // Labels are drawn as the page shows them (`uppercase` tabs).
         const raw = n.textContent.trim()
@@ -230,8 +231,9 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
     }
     const options = () =>
       [...root.querySelectorAll<HTMLElement>('[role="radio"], [role="tab"]')].map((el) => {
-        const a = root.getBoundingClientRect()
-        const b = el.getBoundingClientRect()
+        const zoom = zoomOf(root)
+        const a = rectOf(root, zoom)
+        const b = rectOf(el, zoom)
         return { el, x: b.left - a.left + b.width / 2, y: b.top - a.top + b.height / 2, w: b.width, h: b.height }
       })
     const nearest = (x: number, y: number) => {
@@ -332,7 +334,8 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
         const tall = Math.max(target.h, mh.x)
         const padTop = Math.round(tall * 0.3 + 6)
         const padBottom = Math.round(tall * 1.1 + 8)
-        const box = root.getBoundingClientRect()
+        const zoom = zoomOf(root)
+        const box = rectOf(root, zoom)
         // The optics follow the lens's own height, so they scale as it changes size.
         const unit = (mh.x / OPTION_UNITS) * s
         const swell = 1 + TRAVEL_H * p
@@ -396,8 +399,9 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
               })
             },
           },
-          screenX: box.left + mx.x,
-          screenY: box.top + my.x,
+          // (The engine measures the pointer from here, in the pointer's own px.)
+          screenX: (box.left + mx.x) * zoom,
+          screenY: (box.top + my.x) * zoom,
         }
       },
       // The flat highlight hides only once the lens has drawn its first frame.
@@ -420,8 +424,9 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
       const hl = root.querySelector<HTMLElement>('[data-glass-highlight]')
       const el = hl?.parentElement
       if (!hl || !el) return null
-      const a = root.getBoundingClientRect()
-      const b = el.getBoundingClientRect()
+      const zoom = zoomOf(root)
+      const a = rectOf(root, zoom)
+      const b = rectOf(el, zoom)
       if (b.width < 2 || b.height < 2) return null
       const c = engine.resolveColor(getComputedStyle(hl).backgroundColor)
       const s = engine.resolveColor(surfaceColorOf(root.parentElement))
@@ -477,7 +482,7 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
     let downX = 0
     let downY = 0
     let moved = false
-    const localX = (e: PointerEvent) => e.clientX - root.getBoundingClientRect().left
+    const localX = (e: PointerEvent) => (e.clientX - root.getBoundingClientRect().left) / zoomOf(root)
     // Glass appears under a press held on another option: it grows out of the press, already
     // clear, while the selected highlight fades. Nothing is chosen until the press is let go.
     const appear = () => {
@@ -558,7 +563,7 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
       finger = e.pointerId
       moved = false
       downX = localX(e)
-      downY = e.clientY - root.getBoundingClientRect().top
+      downY = (e.clientY - root.getBoundingClientRect().top) / zoomOf(root)
       // The glass opens where the press lands. On the selected option the lens opens in place,
       // at once. On another, a quick click sends the lens travelling as ever; held (HOLD) or
       // dragged, the press has glass appear under it.

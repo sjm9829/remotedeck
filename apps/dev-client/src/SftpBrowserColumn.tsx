@@ -7,10 +7,12 @@ import { formatMtime, formatSize, listingSummary, summarizeSelection, type SftpE
 import { clearSelection, selectAll, selectEntry, type Selection } from './sftp-selection.js';
 import { IconChevronDown, IconColumns, IconDockBottom, IconDockLeft, IconEdit, IconEye, IconEyeOff, IconFile, IconFolder, IconFolderPlus, IconHome, IconMore, IconRefresh, IconTerminal, IconUp, IconUpload } from './icons.js';
 import { Button } from './vendor/jmlab-ui/react/Button.js';
+import { ActionMenu, type ActionMenuItem } from './vendor/jmlab-ui/react/ActionMenu.js';
 
 export interface SftpBrowserColumnProps {
   side: PaneSide;
   withGlobalControls: boolean;
+  compact?: boolean;
   path: string;
   files: readonly SftpEntry[];
   displayed: readonly SftpEntry[];
@@ -60,10 +62,31 @@ export interface SftpBrowserColumnProps {
   onDeleteSelection: () => void;
 }
 
+/** Phone tool row: five direct tools, with the rest folded into one action menu. */
+function CompactFileTools({
+  path, sftpBusy, sftpId, sshState, showHidden, dockAvailable, dockMode, sftpCollapsed,
+  withGlobalControls, onNavigate, onOpenMkdir, onSelectUpload, onSendCdToTerminal, onToggleShowHidden,
+  onToggleDual, onToggleDock, onToggleSftpCollapsed,
+}: Pick<SftpBrowserColumnProps, 'path' | 'sftpBusy' | 'sftpId' | 'sshState' | 'showHidden' | 'dockAvailable' | 'dockMode' | 'sftpCollapsed' | 'withGlobalControls' | 'onNavigate' | 'onOpenMkdir' | 'onSelectUpload' | 'onSendCdToTerminal' | 'onToggleShowHidden' | 'onToggleDual' | 'onToggleDock' | 'onToggleSftpCollapsed'>) {
+  const refresh = <Button key="refresh" iconOnly variant="ghost" size="sm" className="rd-tool" disabled={sftpBusy} onClick={() => onNavigate(path)} aria-label="파일 새로고침" title="새로고침"><IconRefresh /></Button>;
+  const mkdir = <Button key="mkdir" iconOnly variant="ghost" size="sm" className="rd-tool" disabled={sftpBusy} onClick={onOpenMkdir} aria-label="새 폴더" title="새 폴더"><IconFolderPlus /></Button>;
+  const upload = <label key="upload" className="icon rd-tool rd-upload" title="업로드" aria-label="업로드"><IconUpload /><input type="file" aria-label="업로드할 파일 선택" disabled={sftpBusy} onChange={onSelectUpload} /></label>;
+  const cd = <Button key="cd" iconOnly variant="ghost" size="sm" className="rd-tool" disabled={sshState !== 'attached' || !sftpId} aria-label="터미널에서 현재 폴더로 이동" title="터미널을 현재 폴더로 이동 (cd)" onClick={() => onSendCdToTerminal(path)}><IconTerminal size={14} /></Button>;
+  const hidden = <Button key="hidden" iconOnly variant="ghost" size="sm" className="rd-tool" aria-pressed={showHidden} active={showHidden} aria-label="숨김 파일 표시" title={showHidden ? '숨김 파일(.으로 시작) 숨기기' : '숨김 파일(.으로 시작) 표시'} onClick={onToggleShowHidden}>{showHidden ? <IconEye size={14} /> : <IconEyeOff size={14} />}</Button>;
+  if (!withGlobalControls) return <>{refresh}{mkdir}{upload}{cd}{hidden}</>;
+  const overflow: ActionMenuItem[] = [
+    { label: '터미널에서 현재 폴더로 이동', disabled: sshState !== 'attached' || !sftpId, onSelect: () => onSendCdToTerminal(path) },
+    { label: 'SFTP 창 분할', onSelect: onToggleDual },
+    ...(dockAvailable ? [{ label: dockMode === 'right' ? '파일 창을 아래로' : '파일 창을 왼쪽으로', onSelect: onToggleDock }] : []),
+    { label: 'SFTP 접기', onSelect: onToggleSftpCollapsed },
+  ];
+  return <>{refresh}{mkdir}{upload}{hidden}<ActionMenu label="파일 도구 더보기" items={overflow} triggerClassName="rd-tool-menu" /></>;
+}
+
 /** One SFTP file-browser column: breadcrumbs/path bar, tools, filter, sortable list, and status bar. */
 export function SftpBrowserColumn(props: SftpBrowserColumnProps) {
   const {
-    side, withGlobalControls, path, files, displayed, fileFilter, selection, pathDraft,
+    side, withGlobalControls, compact = false, path, files, displayed, fileFilter, selection, pathDraft,
     sortKey, sortDir, sftpId, sftpBusy, sftpStatus, sshState, showHidden, dual, dockAvailable,
     dockMode, sftpCollapsed, isDropTarget, isCoarsePointer,
     onNavigate, onNavigateUp, onGoHome, onStartPathEdit, onPathDraftChange, onCancelPathEdit, onCommitPath,
@@ -105,16 +128,36 @@ export function SftpBrowserColumn(props: SftpBrowserColumnProps) {
           onBlur={onCommitPath} />}
     </div>
     <div className="rd-file-tools">
-      <Button iconOnly variant="ghost" size="sm" className="rd-tool" disabled={sftpBusy} onClick={() => onNavigate(path)} aria-label="파일 새로고침" title="새로고침"><IconRefresh /></Button>
-      <Button iconOnly variant="ghost" size="sm" className="rd-tool" disabled={sftpBusy} onClick={onOpenMkdir} aria-label="새 폴더" title="새 폴더"><IconFolderPlus /></Button>
-      <label className="icon rd-tool rd-upload" title="업로드" aria-label="업로드"><IconUpload /><input type="file" aria-label="업로드할 파일 선택" disabled={sftpBusy} onChange={onSelectUpload} /></label>
-      <Button iconOnly variant="ghost" size="sm" className="rd-tool" disabled={sshState !== 'attached' || !sftpId} aria-label="터미널에서 현재 폴더로 이동" title="터미널을 현재 폴더로 이동 (cd)" onClick={() => onSendCdToTerminal(path)}><IconTerminal size={14} /></Button>
-      <Button iconOnly variant="ghost" size="sm" className="rd-tool" aria-pressed={showHidden} active={showHidden} aria-label="숨김 파일 표시" title={showHidden ? '숨김 파일(.으로 시작) 숨기기' : '숨김 파일(.으로 시작) 표시'} onClick={onToggleShowHidden}>{showHidden ? <IconEye size={14} /> : <IconEyeOff size={14} />}</Button>
-      {withGlobalControls && <span className="rd-tool-group rd-desk-only"><span className="rd-tool-sep" aria-hidden="true" />
-        <Button iconOnly size="sm" variant="ghost" className="rd-tool" active={dual} aria-pressed={dual} aria-label="SFTP 창 분할" title="두 개의 파일 창을 나란히 표시" onClick={onToggleDual}><IconColumns /></Button>
-        {dockAvailable && <Button iconOnly variant="ghost" size="sm" className="rd-tool" aria-label={dockMode === 'right' ? '파일 창을 아래로' : '파일 창을 왼쪽으로'} title={dockMode === 'right' ? '파일 창을 터미널 아래로 이동' : '파일 창을 터미널 왼쪽으로 이동'} onClick={onToggleDock}>{dockMode === 'right' ? <IconDockBottom /> : <IconDockLeft />}</Button>}
-        <Button iconOnly variant="ghost" size="sm" className="rd-tool" aria-label="SFTP 접기" aria-expanded={!sftpCollapsed} title="파일 창 접기" onClick={onToggleSftpCollapsed}><IconChevronDown /></Button>
-      </span>}
+      {compact ? <CompactFileTools
+        path={path}
+        sftpBusy={sftpBusy}
+        sftpId={sftpId}
+        sshState={sshState}
+        showHidden={showHidden}
+        dockAvailable={dockAvailable}
+        dockMode={dockMode}
+        sftpCollapsed={sftpCollapsed}
+        withGlobalControls={withGlobalControls}
+        onNavigate={onNavigate}
+        onOpenMkdir={onOpenMkdir}
+        onSelectUpload={onSelectUpload}
+        onSendCdToTerminal={onSendCdToTerminal}
+        onToggleShowHidden={onToggleShowHidden}
+        onToggleDual={onToggleDual}
+        onToggleDock={onToggleDock}
+        onToggleSftpCollapsed={onToggleSftpCollapsed}
+      /> : <>
+        <Button iconOnly variant="ghost" size="sm" className="rd-tool" disabled={sftpBusy} onClick={() => onNavigate(path)} aria-label="파일 새로고침" title="새로고침"><IconRefresh /></Button>
+        <Button iconOnly variant="ghost" size="sm" className="rd-tool" disabled={sftpBusy} onClick={onOpenMkdir} aria-label="새 폴더" title="새 폴더"><IconFolderPlus /></Button>
+        <label className="icon rd-tool rd-upload" title="업로드" aria-label="업로드"><IconUpload /><input type="file" aria-label="업로드할 파일 선택" disabled={sftpBusy} onChange={onSelectUpload} /></label>
+        <Button iconOnly variant="ghost" size="sm" className="rd-tool" disabled={sshState !== 'attached' || !sftpId} aria-label="터미널에서 현재 폴더로 이동" title="터미널을 현재 폴더로 이동 (cd)" onClick={() => onSendCdToTerminal(path)}><IconTerminal size={14} /></Button>
+        <Button iconOnly variant="ghost" size="sm" className="rd-tool" aria-pressed={showHidden} active={showHidden} aria-label="숨김 파일 표시" title={showHidden ? '숨김 파일(.으로 시작) 숨기기' : '숨김 파일(.으로 시작) 표시'} onClick={onToggleShowHidden}>{showHidden ? <IconEye size={14} /> : <IconEyeOff size={14} />}</Button>
+        {withGlobalControls && <span className="rd-tool-group rd-desk-only"><span className="rd-tool-sep" aria-hidden="true" />
+          <Button iconOnly size="sm" variant="ghost" className="rd-tool" active={dual} aria-pressed={dual} aria-label="SFTP 창 분할" title="두 개의 파일 창을 나란히 표시" onClick={onToggleDual}><IconColumns /></Button>
+          {dockAvailable && <Button iconOnly variant="ghost" size="sm" className="rd-tool" aria-label={dockMode === 'right' ? '파일 창을 아래로' : '파일 창을 왼쪽으로'} title={dockMode === 'right' ? '파일 창을 터미널 아래로 이동' : '파일 창을 터미널 왼쪽으로 이동'} onClick={onToggleDock}>{dockMode === 'right' ? <IconDockBottom /> : <IconDockLeft />}</Button>}
+          <Button iconOnly variant="ghost" size="sm" className="rd-tool" aria-label="SFTP 접기" aria-expanded={!sftpCollapsed} title="파일 창 접기" onClick={onToggleSftpCollapsed}><IconChevronDown /></Button>
+        </span>}
+      </>}
     </div>
     <div className="rd-file-filter-row">
       <input type="search" className="rd-file-filter" aria-label="현재 폴더 파일 필터" placeholder="파일 필터…" spellCheck={false} autoComplete="off" value={fileFilter} onChange={(event) => onFileFilterChange(event.target.value)} />

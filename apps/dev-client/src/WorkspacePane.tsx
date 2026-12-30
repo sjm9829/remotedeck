@@ -78,7 +78,8 @@ export function reconnectLabel(state: SshUiState): string | null {
   return null;
 }
 
-export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSessionId, fontSize = 14, onFontStep, containerWidth = 0, isMobile = false }: { tab: WorkspaceTab; host: Host; hosts?: readonly Host[]; client: RemoteDeckClient; active: boolean; fontSize?: number; onFontStep?: (delta: number) => void; containerWidth?: number; isMobile?: boolean; onStatus?: (tabId: string, status: 'idle' | 'connecting' | 'connected' | 'error') => void; onSessionId?: (tabId: string, sessionId: string | null) => void }) {
+export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSessionId, fontSize = 14, onFontStep, containerWidth = 0, isMobile = false, phone }: { tab: WorkspaceTab; host: Host; hosts?: readonly Host[]; client: RemoteDeckClient; active: boolean; fontSize?: number; onFontStep?: (delta: number) => void; containerWidth?: number; isMobile?: boolean; phone?: boolean; onStatus?: (tabId: string, status: 'idle' | 'connecting' | 'connected' | 'error') => void; onSessionId?: (tabId: string, sessionId: string | null) => void }) {
+  const compactTools = phone ?? (isMobile || (containerWidth > 0 && containerWidth <= 767));
   // Pane layout survives a re-mount (Workbench page switch, reload): read once per tab.
   const savedPaneRef = useRef<PersistedPane | null>(null);
   if (savedPaneRef.current === null) savedPaneRef.current = loadPaneState(tab.id);
@@ -1375,6 +1376,7 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
     <SftpBrowserColumn
       side={side}
       withGlobalControls={withGlobalControls}
+      compact={compactTools}
       path={path}
       files={side === 'a' ? sftpFiles : bFiles}
       displayed={side === 'a' ? displayedA : displayedB}
@@ -1537,6 +1539,7 @@ export function WorkspacePane({ tab, host, hosts, client, active, onStatus, onSe
       onToggleZoom={() => toggleZoomPane(focusedPaneId)}
       onToggleSshCollapsed={toggleSshCollapsed}
       onToggleSftpCollapsed={toggleSftpCollapsed}
+      compact={compactTools}
     />
     <MobileTerminalControls
       hostName={host.name}

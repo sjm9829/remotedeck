@@ -40,7 +40,7 @@
 
 import { isValidElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 
-import { drawAround, drawDom } from './dom-snapshot'
+import { drawAround, drawDom, rectOf } from './dom-snapshot'
 import {
   BUD,
   DESIGN_HEIGHT,
@@ -979,7 +979,7 @@ export function GlassLayer({
             height: sh,
             live,
             paint: (around, reach) => {
-              const r = host.getBoundingClientRect()
+              const r = rectOf(host)
               const box = { left: r.left + (r.width - w) / 2 - padX, top: r.top + (r.height - h) / 2 - padTop, width: w + 2 * padX + spare, height: h + padTop + padBottom }
               drawAround(around, (backdrop ? host.closest(backdrop) : null) ?? document.body, box, reach, {
                 skip: (el) => el === host || el.hasAttribute('data-glass-skip') || (!!except && el.matches(except)),
@@ -997,7 +997,7 @@ export function GlassLayer({
                   back.fillStyle = fill
                   back.fillRect(-padX, -padTop, w + 2 * padX + spare, h + padTop + padBottom)
                   const root = (backdrop ? host.closest(backdrop) : null) ?? document.body
-                  const r = host.getBoundingClientRect()
+                  const r = rectOf(host)
                   const lx = r.left + (r.width - w) / 2
                   const ly = r.top + (r.height - h) / 2
                   const target = back.canvas
@@ -1016,7 +1016,7 @@ export function GlassLayer({
                   // picture is only short of a pinned element the glass has come to since (it holds
                   // those the glass touched when it was taken, and no other).
                   const touching = page.pinned.filter((el) => {
-                    const b = el.getBoundingClientRect()
+                    const b = rectOf(el)
                     return b.width > 0 && b.height > 0 && b.right > region.left && b.left < region.right && b.bottom > region.top && b.top < region.bottom
                   })
                   const still =
@@ -1109,7 +1109,7 @@ export function GlassLayer({
                     page.painted = []
                     page.pins = []
                     for (const el of found.touched ? found.pinned : []) {
-                      const b = el.getBoundingClientRect()
+                      const b = rectOf(el)
                       if (!(b.width > 0 && b.height > 0 && b.right > region.left && b.left < region.right && b.bottom > region.top && b.top < region.bottom)) continue
                       page.painted.push(el)
                       page.pins.push({ left: b.left - lx, top: b.top - ly, right: b.right - lx, bottom: b.bottom - ly })

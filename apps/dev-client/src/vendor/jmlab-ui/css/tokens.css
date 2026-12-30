@@ -70,9 +70,10 @@
   /* 2026-12-14: flat primary/danger hover deepens the 12% tint to 20%. */
   --info-tint-hover: color-mix(in srgb, var(--info) 20%, transparent);
   --danger-tint-hover: color-mix(in srgb, var(--danger) 20%, transparent);
-  /* Primary button colours (2026-12-29): neutral gray fill, same as the secondary button (RemoteDeck "+ 호스트"). */
-  --primary-bg: var(--surface-2);
-  --primary-bg-hover: var(--surface-3);
+  /* Primary button colours (2026-12-29): neutral gray fill (RemoteDeck "+ 호스트").
+     2026-12-30: one gray step stronger than the secondary button, so the main action reads first. */
+  --primary-bg: #34343a;
+  --primary-bg-hover: #3e3e45;
   --primary-text: var(--text-strong);
 
   --radius: 12px;
@@ -195,6 +196,8 @@
     --glass: rgba(255, 255, 255, 0.86);
     --glass-raised: rgba(255, 255, 255, 0.94);
     --login-glow: #f0f0f2;
+    --primary-bg: #cdd1db;
+    --primary-bg-hover: #c0c5d1;
 
     /* Global liquid-glass surfaces: identical keys/values to the dark :root,
        light mirror. rgba() and var() only — no raw hex, no rem. */
@@ -253,6 +256,8 @@
   --glass: rgba(255, 255, 255, 0.86);
   --glass-raised: rgba(255, 255, 255, 0.94);
   --login-glow: #f0f0f2;
+  --primary-bg: #cdd1db;
+  --primary-bg-hover: #c0c5d1;
 
   /* Global liquid-glass surfaces: identical keys/values to the
      prefers-color-scheme light mirror. rgba() and var() only — no raw hex, no rem. */

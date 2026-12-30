@@ -473,12 +473,13 @@ function drawText(
   lang: string | undefined,
   isVisible: (rect: DOMRect) => boolean,
   range: Range,
+  zoom: number,
 ) {
   const raw = node.textContent ?? ''
   let text = raw.replace(/\s+/g, ' ').trim()
   if (!text) return
   range.selectNodeContents(node)
-  const lines = [...range.getClientRects()].filter((rect) => rect.width > 0.5)
+  const lines = [...range.getClientRects()].map((rect) => unzoomed(rect, zoom)).filter((rect) => rect.width > 0.5)
   // No line of it shows: its font is not set up and nothing is measured.
   if (!lines.some(isVisible)) return
   // The page shows the transformed text. Upper and lower case follow the page's
@@ -582,10 +583,20 @@ function layerOf(style: CSSStyleDeclaration, inFlexOrGrid: boolean): [layer: num
   return [stacks ? 2 : 1, 0]
 }
 
+// jmlab: Workbench shows its apps under a root `zoom` (its 글자 크기 setting). Rects, the pointer and
+// the window's size are in zoomed px there, while computed styles, offsets and a canvas placed by
+// style are not. Everything the glass measures and draws goes through these, in the px of styles.
+export const zoomOf = (el: Element): number => (el as Element & { currentCSSZoom?: number }).currentCSSZoom || 1
+
+const unzoomed = (r: DOMRect, zoom: number) => (zoom === 1 ? r : new DOMRect(r.x / zoom, r.y / zoom, r.width / zoom, r.height / zoom))
+
+/** The rect of an element or a text range on the viewport, in the CSS px that styles use at `zoom`. */
+export const rectOf = (el: Element | Range, zoom = el instanceof Element ? zoomOf(el) : 1): DOMRect => unzoomed(el.getBoundingClientRect(), zoom)
+
 export type DomSnapshotOptions = {
   /**
    * The viewport point that lands on the context's origin, in CSS px.
-   * Pass a `getBoundingClientRect()` result; only `left` and `top` are read.
+   * Pass a `rectOf()` result (as for the rectangles below); only `left` and `top` are read.
    */
   origin: { left: number; top: number }
   /** Visit only elements whose box intersects this viewport rectangle. */
@@ -661,6 +672,7 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
   const { origin, region, pinnedIn, skip, onStale, cacheKey = document.documentElement.className, found } = options
   const originX = origin.left
   const originY = origin.top
+  const zoom = zoomOf(root)
   const deferred: { element: Element; opacity: number }[] = []
   const intersects = (rect: DOMRect) =>
     !region || (rect.right > region.left && rect.left < region.right && rect.bottom > region.top && rect.top < region.bottom)
@@ -693,7 +705,7 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
         // without a box of its own (`display: contents`).
         let rect: DOMRect | undefined
         if (childStyle.position !== 'fixed' && childStyle.position !== 'sticky' && childStyle.display !== 'contents') {
-          rect = node.getBoundingClientRect()
+          rect = rectOf(node, zoom)
           if (isEmpty(rect) || !intersects(rect)) continue
         }
         const [layer, z] = layerOf(childStyle, inFlexOrGrid)
@@ -705,7 +717,7 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
         if (childStyle) walk(node as Element, opacity, false, childStyle, rect)
         else if (node.nodeType === Node.TEXT_NODE) {
           ctx.globalAlpha = opacity
-          drawText(ctx, node as Text, style, originX, originY, lang, intersects, range)
+          drawText(ctx, node as Text, style, originX, originY, lang, intersects, range, zoom)
         }
       }
     }
@@ -714,7 +726,7 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
       return
     }
     // (Nothing on the page moves during a walk: a box measured among its siblings is still right.)
-    const rect = measured ?? element.getBoundingClientRect()
+    const rect = measured ?? rectOf(element, zoom)
     // Screen-reader-only text (a 1 px square) and empty boxes are not painted, a hairline is;
     // nothing outside the region is visited.
     if (isEmpty(rect) || !intersects(rect)) return
@@ -767,7 +779,7 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
         bounds.h = Math.min(box.y + box.h, region.bottom - originY) - bounds.y
       }
       // A fixed background is laid out in the viewport, whatever the element's box.
-      const area: Box = style.backgroundAttachment.includes('fixed') ? { x: -originX, y: -originY, w: innerWidth, h: innerHeight } : box
+      const area: Box = style.backgroundAttachment.includes('fixed') ? { x: -originX, y: -originY, w: innerWidth / zoom, h: innerHeight / zoom } : box
       ctx.save()
       ctx.beginPath()
       ctx.roundRect(box.x, box.y, box.w, box.h, radius)
@@ -819,7 +831,7 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
   walk(root, 1)
   for (let i = 0; i < deferred.length; i++) {
     if (pinnedIn) {
-      const rect = deferred[i].element.getBoundingClientRect()
+      const rect = rectOf(deferred[i].element, zoom)
       if (!(rect.right > pinnedIn.left && rect.left < pinnedIn.right && rect.bottom > pinnedIn.top && rect.top < pinnedIn.bottom)) continue
     }
     walk(deferred[i].element, deferred[i].opacity, true)

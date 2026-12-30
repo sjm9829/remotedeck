@@ -1,6 +1,7 @@
 import type { Host } from '@remotedeck/types';
-import type { KeyboardEvent, Ref, RefObject } from 'react';
+import type { KeyboardEvent, Ref, RefObject, ReactNode } from 'react';
 import { Button } from './vendor/jmlab-ui/react/Button.js';
+import { ActionMenu, type ActionMenuItem } from './vendor/jmlab-ui/react/ActionMenu.js';
 import { IconBolt, IconCopy, IconDockLeft, IconGrid, IconLink, IconMaximize, IconPaste, IconSearch, IconSplitH, IconSplitV, IconTerminal } from './icons.js';
 import { FONT_MAX, FONT_MIN } from './terminal-prefs.js';
 import type { PendingSshTrust } from './ssh-trust-flow.js';
@@ -45,14 +46,61 @@ export type WorkspaceToolbarProps = {
   onToggleZoom: () => void;
   onToggleSshCollapsed: () => void;
   onToggleSftpCollapsed: () => void;
+  compact?: boolean;
 };
 
-export function WorkspaceToolbar({ host, sshState, sshStatus, fontSize, onFontStep, pendingTrust, onApproveTrust, searchOpen, searchInputRef, searchQuery, onSearchQueryChange, searchCaseSensitive, onToggleSearchCaseSensitive, searchRegex, onToggleSearchRegex, searchResult, findInTerminal, onOpenSearch, onCloseSearch, onSnippetOpen, onManualReconnect, onCopyTerminal, onPasteClipboard, sshCollapsed, sftpCollapsed, paneCount, canSplitMore, zoomed, onSplitFocused, onOpenLayoutPresets, linkEdgeCount = 0, onOpenPaneLinks, onToggleZoom, onToggleSshCollapsed, onToggleSftpCollapsed }: WorkspaceToolbarProps) {
+type DirectTool = {
+  id: string;
+  label: string;
+  title: string;
+  icon: ReactNode;
+  pressed?: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+};
+
+export function WorkspaceToolbar({ host, sshState, sshStatus, fontSize, onFontStep, pendingTrust, onApproveTrust, searchOpen, searchInputRef, searchQuery, onSearchQueryChange, searchCaseSensitive, onToggleSearchCaseSensitive, searchRegex, onToggleSearchRegex, searchResult, findInTerminal, onOpenSearch, onCloseSearch, onSnippetOpen, onManualReconnect, onCopyTerminal, onPasteClipboard, sshCollapsed, sftpCollapsed, paneCount, canSplitMore, zoomed, onSplitFocused, onOpenLayoutPresets, linkEdgeCount = 0, onOpenPaneLinks, onToggleZoom, onToggleSshCollapsed, onToggleSftpCollapsed, compact = false }: WorkspaceToolbarProps) {
+  const reconnect = reconnectLabel(sshState);
+  if (compact) {
+    const directTools: DirectTool[] = [
+      { id: 'search', label: '터미널 내용 검색', title: '터미널 내용 검색 (Ctrl+F)', icon: <IconSearch size={15} />, pressed: searchOpen, onSelect: onOpenSearch },
+      { id: 'snippet', label: '명령어 스니펫', title: '명령어 스니펫 (Ctrl+Shift+P)', icon: <IconBolt size={15} />, disabled: sshState !== 'attached', onSelect: onSnippetOpen },
+      { id: 'copy', label: '복사', title: '선택한 내용 복사 · 선택이 없으면 텍스트 뷰어로 열립니다', icon: <IconCopy size={15} />, onSelect: onCopyTerminal },
+      { id: 'paste', label: '붙여넣기', title: '클립보드 붙여넣기 · 이미지는 서버에 올린 뒤 경로를 입력합니다', icon: <IconPaste size={15} />, onSelect: onPasteClipboard },
+    ];
+    const overflow: ActionMenuItem[] = [
+      { label: '글자 작게', disabled: fontSize <= FONT_MIN, onSelect: () => onFontStep?.(-1) },
+      { label: '글자 크게', disabled: fontSize >= FONT_MAX, onSelect: () => onFontStep?.(1) },
+      { label: '터미널 좌우 분할', disabled: sshCollapsed || !canSplitMore, onSelect: () => onSplitFocused('horizontal') },
+      { label: '터미널 상하 분할', disabled: sshCollapsed || !canSplitMore, onSelect: () => onSplitFocused('vertical') },
+      { label: '레이아웃 프리셋', disabled: sshCollapsed, onSelect: onOpenLayoutPresets },
+      ...(paneCount > 1 ? [{ label: '패인 최대화', disabled: sshCollapsed, onSelect: onToggleZoom }] : []),
+      ...(paneCount > 1 && onOpenPaneLinks ? [{ label: '패인 관계 설정', disabled: sshCollapsed, onSelect: onOpenPaneLinks }] : []),
+      ...(sftpCollapsed ? [{ label: 'SFTP 펼치기', onSelect: onToggleSftpCollapsed }] : []),
+      { label: sshCollapsed ? 'SSH 펼치기' : 'SSH 접기', onSelect: onToggleSshCollapsed },
+    ];
+    const maxDirect = Math.max(0, 5 - (reconnect ? 1 : 0) - 1);
+    const shown = directTools.slice(0, maxDirect);
+    const cut = directTools.slice(maxDirect).map((tool): ActionMenuItem => ({ label: tool.label, disabled: tool.disabled, onSelect: tool.onSelect }));
+    return <>
+      <div className="rd-workspace-toolbar">
+        <div className="rd-target"><strong>{host.name}</strong><span>{host.username}@{host.hostname}:{host.port}</span></div>
+        {sshState !== 'attached' && <span className={`rd-state rd-state--${sshState}`}>{sshStatus}</span>}
+        {reconnect && <Button size="sm" className="rd-reconnect" onClick={onManualReconnect}>{reconnect}</Button>}
+        <span className="rd-tool-group" role="group" aria-label="터미널 도구">
+          {shown.map((tool) => <button key={tool.id} type="button" className="rd-tb-icon" aria-label={tool.label} aria-pressed={tool.pressed} title={tool.title} disabled={tool.disabled} onClick={tool.onSelect}>{tool.icon}</button>)}
+          <ActionMenu label="추가 도구" items={[...cut, ...overflow]} triggerClassName="rd-tool-menu" />
+        </span>
+      </div>
+      {pendingTrust && <div className="rd-trust" role="alert"><strong>SSH 호스트 키를 확인해 주세요.</strong><code>{pendingTrust.fingerprint}</code><Button variant="primary" size="sm" onClick={onApproveTrust}>신뢰하고 기존 세션 연결</Button></div>}
+      {searchOpen && <div className="rd-term-search" role="search"><label className="rd-search app-search"><span aria-hidden="true"><IconSearch size={14} /></span><input ref={searchInputRef} type="search" aria-label="터미널 내용 검색" placeholder="터미널 내용 검색" value={searchQuery} onChange={(event) => onSearchQueryChange(event.target.value)} onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => { if (event.key === 'Enter') { event.preventDefault(); findInTerminal(event.shiftKey ? 'previous' : 'next'); } else if (event.key === 'Escape') { event.preventDefault(); onCloseSearch(); } }} /></label><button type="button" className="rd-font-btn rd-search-opt" aria-pressed={searchCaseSensitive} aria-label="대소문자 구분" title="대소문자 구분" onClick={onToggleSearchCaseSensitive}>Aa</button><button type="button" className="rd-font-btn rd-search-opt" aria-pressed={searchRegex} aria-label="정규식 검색" title="정규식 검색" onClick={onToggleSearchRegex}>.*</button><button className="rd-font-btn" aria-label="이전 일치" onClick={() => findInTerminal('previous')}>이전</button><button className="rd-font-btn" aria-label="다음 일치" onClick={() => findInTerminal('next')}>다음</button>{searchQuery.trim() !== '' && searchResult && <span className="rd-term-search-count" aria-live="polite">{searchResult.count > 0 ? `${searchResult.index + 1}/${searchResult.count}` : '0건'}</span>}<button className="rd-font-btn" aria-label="검색 닫기" onClick={onCloseSearch}>닫기</button></div>}
+    </>;
+  }
   return <>
     <div className="rd-workspace-toolbar">
       <div className="rd-target"><strong>{host.name}</strong><span>{host.username}@{host.hostname}:{host.port}</span></div>
       {sshState !== 'attached' && <span className={`rd-state rd-state--${sshState}`}>{sshStatus}</span>}
-      {reconnectLabel(sshState) && <Button size="sm" className="rd-reconnect" onClick={onManualReconnect}>{reconnectLabel(sshState)}</Button>}
+      {reconnect && <Button size="sm" className="rd-reconnect" onClick={onManualReconnect}>{reconnect}</Button>}
       <span className="rd-tool-group" role="group" aria-label="터미널 도구">
         <button type="button" className="rd-tb-icon" aria-label="터미널 내용 검색" aria-pressed={searchOpen} title="터미널 내용 검색 (Ctrl+F)" onClick={onOpenSearch}><IconSearch size={15} /></button>
         <button type="button" className="rd-tb-icon" aria-label="명령어 스니펫" disabled={sshState !== 'attached'} title="명령어 스니펫 (Ctrl+Shift+P)" onClick={onSnippetOpen}><IconBolt size={15} /></button>
