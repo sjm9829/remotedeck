@@ -824,6 +824,7 @@ html[data-host-overlay] .rd-session-tabs {
      clear 44px, and a real scrim rim wide enough to tap closed. */
   .rd-quick { padding: 12px; }
   .rd-root .rd-quick-close { width: 44px; height: 44px; margin-right: -8px; }
+  :root .rd-root .rd-quick-input-row button.rd-quick-close.rd-quick-close { background: transparent; box-shadow: none; }
   .rd-quick-row { min-height: 44px; }
 }
 
