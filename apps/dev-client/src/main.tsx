@@ -8,6 +8,7 @@ import './vendor/jmlab-ui/css/app-frame.css';
 import './vendor/jmlab-ui/css/controls.css';
 import './App.css';
 import './vendor/jmlab-ui/css/flat-controls.css';
+import './vendor/jmlab-ui/css/calm.css';
 import { initTheme } from './theme.js';
 
 // Light / dark, following the Workbench app: 'system' removes <html data-theme>

@@ -18,6 +18,9 @@
   --info: #7cb4ff;
   --danger: #ff6b63;
   --ok: #4fd08c;
+  /* Same two hues for places where colour is the content: diffs, syntax, graph kinds. */
+  --hue-blue: #7cb4ff;
+  --hue-green: #4fd08c;
   --warn: #f2c35b;
   --accent-hover: #ffffff;
   --danger-text: #ff8f88;
@@ -177,6 +180,8 @@
     --info: #185bc9;
     --danger: #bd241d;
     --ok: #0f6b37;
+    --hue-blue: #185bc9;
+    --hue-green: #0f6b37;
     --warn: #8f5300;
     --danger-text: #b81e1b;
     --danger-fill: #bd241d;
@@ -237,6 +242,8 @@
   --info: #185bc9;
   --danger: #bd241d;
   --ok: #0f6b37;
+  --hue-blue: #185bc9;
+  --hue-green: #0f6b37;
   --warn: #8f5300;
   --danger-text: #b81e1b;
   --danger-fill: #bd241d;

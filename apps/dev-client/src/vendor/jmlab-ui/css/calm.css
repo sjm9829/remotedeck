@@ -1,0 +1,100 @@
+/* Calm screens (2027-01-02): every embedded app without colour.
+   Workbench docs/app/design-master.md §2.7. Load this file last.
+   The tokens carry most of it: flat --bg canvas, 1px line cards, no shadow or
+   blur, and only red and yellow left as state colours. */
+
+:root:root:root {
+  --calm-line: color-mix(in srgb, var(--text) 12%, var(--bg));
+  --calm-column: color-mix(in srgb, var(--surface) 60%, var(--bg));
+  --calm-selected: color-mix(in srgb, var(--text) 10%, var(--bg));
+
+  --bg-ambient: var(--bg);
+  --border-soft: var(--calm-line);
+  --glass-surface: var(--bg);
+  --glass-surface-strong: var(--bg);
+  --glass-surface-hover: var(--calm-column);
+  --glass-edge: var(--calm-line);
+  --glass-highlight: transparent;
+  --glass-shadow: 0 0 0 1px var(--calm-line);
+  --glass-blur: 0px;
+  --glass-blur-strong: 0px;
+  --shadow-card: 0 0 0 1px var(--calm-line);
+  --selected-bg: var(--calm-selected);
+  --selected-pill-bg: var(--calm-selected);
+  --selected-pill-shadow: none;
+
+  --info: var(--muted);
+  --ok: var(--muted);
+}
+
+/* On a phone the header and body keep the chrome colour the status bar is tinted with. */
+@media (min-width: 768px) {
+  :root body {
+    background: var(--bg);
+  }
+  :root .pane-header.pane-header {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    border-bottom: 1px solid var(--calm-line);
+  }
+}
+
+:root .app-nav {
+  background: var(--calm-column);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Flat tabs: no strip, the chosen one is a gray rounded square. */
+:root .segmented-tabs.segmented-tabs {
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-7);
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root .segmented-tabs.segmented-tabs::before,
+:root .segmented-tabs.segmented-tabs::after,
+:root .segmented-tabs.segmented-tabs [data-glass-highlight] {
+  display: none;
+}
+
+/* The glass shows only while a tab is held: after a switch its last frames hid the label. */
+:root .segmented-tabs.segmented-tabs:not(:active) > canvas {
+  visibility: hidden;
+}
+
+:root .segmented-tabs.segmented-tabs > :is([role='tab'], [role='radio']) {
+  border-radius: var(--radius-7);
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+:root .segmented-tabs.segmented-tabs > :is([role='tab'], [role='radio']):is([aria-selected='true'], [aria-checked='true']) {
+  background: var(--calm-selected);
+  box-shadow: none;
+  color: var(--text-strong);
+}
+
+@media (hover: hover) {
+  :root .segmented-tabs.segmented-tabs > :is([role='tab'], [role='radio']):hover:not(:disabled):not([aria-selected='true']):not([aria-checked='true']) {
+    background: transparent;
+    color: var(--text);
+  }
+  :root .segmented-tabs.segmented-tabs > :is([role='tab'], [role='radio']):is([aria-selected='true'], [aria-checked='true']):hover:not(:disabled) {
+    background: var(--calm-selected);
+    color: var(--text-strong);
+  }
+}
+
+/* A text button is told apart by weight, not by blue. */
+:root .ui-btn.ui-btn--link {
+  color: var(--text);
+}

@@ -643,6 +643,48 @@ button.new-thread:not([data-glass-host]),
   margin: 0;
   padding: 0;
 }
+/* primitives의 렌즈용 [data-glass-host] overflow: clip이 토스트 모서리에 걸친 닫기 버튼을
+   잘라 보이지도 눌리지도 않게 했다. 글은 안쪽 상자가 따로 자르므로 바깥은 풀어 둔다. */
+:root [data-glass-toast] {
+  overflow: visible;
+}
+/* 코너 닫기 버튼: 공용 button 규칙(여백 16px, 최소 높이 36px, 투명 배경)이 부품의 작은
+   원을 덮어 x가 종류 아이콘 위에 겹쳤다. 아이콘을 가리지 않는 20px 원으로 되돌린다.
+   flat-controls의 :hover/:active 배경 규칙은 선택자가 더 강해 배경만 !important로 이긴다. */
+:root [data-slot='toast-region'] [aria-label='Close'] {
+  top: -7px;
+  left: -7px;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--surface) !important;
+  color: var(--muted);
+}
+@media (hover: hover) {
+  :root [data-slot='toast-region'] [aria-label='Close']:hover {
+    background: var(--surface-2) !important;
+    color: var(--text-strong);
+  }
+}
+/* 동작 버튼(실행 취소)과 펼친 목록의 접기·모두 지우기: 같은 공용 button 규칙이 알약을
+   8px 네모로, 동작 버튼의 옅은 바탕을 투명으로 바꿨다. 부품의 알약 모양으로 되돌린다.
+   높이는 마우스 화면에서만 줄이고 터치 화면의 누르는 크기는 그대로 둔다. */
+:root [data-slot='toast-region'] button:not([aria-label='Close']) {
+  border-radius: var(--radius-pill);
+}
+:root [data-slot='toast'] [data-glass-pick] {
+  background: color-mix(in srgb, currentColor 8%, transparent) !important;
+}
+@media (hover: hover) {
+  :root [data-slot='toast-region'] button:not([aria-label='Close']) {
+    min-height: 0;
+  }
+  :root [data-slot='toast'] [data-glass-pick]:hover {
+    background: color-mix(in srgb, currentColor 14%, transparent) !important;
+  }
+}
 @media (hover: none) {
   :root [data-slot='toast-region'] [aria-label='Close'] {
     opacity: 0;
