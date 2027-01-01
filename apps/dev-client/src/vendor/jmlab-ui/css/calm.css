@@ -131,6 +131,77 @@
   }
 }
 
+/* The first line under the phone top bar (2027-01-02), same as the Threads status
+   tabs: starts 12px below the bar, 44px tall, tabs share the full width over one
+   hairline. Tabs carry .screen-tabs; a page's search field carries .screen-search. */
+@media (max-width: 767px) {
+  :root:root:root .screen-tabs.screen-tabs {
+    position: static;
+    display: flex;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    gap: var(--space-1);
+    border: 0;
+    border-bottom: 1px solid var(--calm-line);
+    border-radius: 0;
+    background: transparent;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  :root:root:root .screen-tabs.screen-tabs::-webkit-scrollbar { display: none; }
+  :root:root:root .screen-tabs.screen-tabs > [role='tab'] {
+    flex: 1 1 0;
+    min-width: max-content;
+    min-height: var(--control-lg);
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-7);
+    justify-content: center;
+    font-size: var(--font-13);
+    text-align: center;
+    white-space: nowrap;
+  }
+  :root:root:root input.screen-search[type='search'] {
+    box-sizing: border-box;
+    max-width: none;
+    height: var(--control-lg);
+    min-height: var(--control-lg);
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-7);
+    background: var(--bg);
+    box-shadow: 0 0 0 1px var(--calm-line);
+    color: var(--text-strong);
+    font-size: var(--font-input-touch);
+  }
+  :root:root:root input.screen-search[type='search']:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 1px var(--focus-border);
+  }
+}
+
+/* A long list on a phone is plain rows over hairlines, its text 16px from the edge
+   (a row adds 4px inside the 12px page margin). Lists with real groups use a grey
+   --calm-column group instead, as in Threads. */
+@media (max-width: 767px) {
+  :root:root:root .screen-list.screen-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    list-style: none;
+  }
+  :root:root:root .screen-list.screen-list > * { border: 0; border-radius: 0; background: transparent; }
+  :root:root:root .screen-list.screen-list > * + * { border-top: 1px solid var(--calm-line); }
+}
+
 /* A text button is told apart by weight, not by blue. */
 :root .ui-btn.ui-btn--link {
   color: var(--text);
