@@ -27,7 +27,44 @@
   --ok: var(--muted);
 }
 
-/* On a phone the header and body keep the chrome colour the status bar is tinted with. */
+/* One phone top bar for every screen (2027-01-02): same colour, hairline, button
+   step and glyph as the Workbench's Threads list, so a page change looks as if
+   the bar stays put. The bar carries .tool-shell-head, .host-overlay-bar or
+   .detail-screen-head; an app adds no colour or gap of its own. */
+:root {
+  --phone-bar-h: calc(max(var(--space-2), var(--safe-top)) + var(--control-lg) + var(--space-1) + 1px);
+  --phone-bar-gap: 10px;
+  --phone-bar-bg: var(--safe-chrome, var(--chrome-surface));
+  /* The empty bar, drawn behind a page that is still loading. */
+  --phone-bar-strip: linear-gradient(
+    var(--phone-bar-bg) 0 calc(var(--phone-bar-h) - 1px),
+    var(--calm-line) calc(var(--phone-bar-h) - 1px) var(--phone-bar-h),
+    var(--bg) var(--phone-bar-h)
+  );
+}
+
+@media (max-width: 767px) {
+  :root body {
+    background: var(--phone-bar-strip) no-repeat var(--phone-bar-bg);
+  }
+  :root:root:root :is(.pane-header.tool-shell-head, .host-overlay-bar, .detail-screen-head) {
+    gap: var(--phone-bar-gap);
+    padding-right: var(--host-head-pad, max(16px, var(--safe-right)));
+    border-bottom: 1px solid var(--calm-line);
+    background: var(--phone-bar-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  :root:root:root .pane-header .tool-shell-actions {
+    gap: var(--phone-bar-gap);
+  }
+  :root:root:root :is(.pane-header.tool-shell-head, .host-overlay-bar, .detail-screen-head) :is(.ui-btn--icon, .icon-only, .phone-icon, .action-menu-trigger, .detail-screen-back) > svg {
+    width: calc(22px / var(--host-ui-scale, 1));
+    height: calc(22px / var(--host-ui-scale, 1));
+  }
+}
+
 @media (min-width: 768px) {
   :root body {
     background: var(--bg);
