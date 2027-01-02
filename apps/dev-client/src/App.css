@@ -1038,4 +1038,10 @@ html[data-host-overlay] .rd-session-tabs {
 :root .rd-root .rd-quick-input-row input { border: 0; background: transparent; box-shadow: none; }
 
 /* A menu is plain rows on one sheet, not a grey block per row. */
-:root:root .rd-root .action-menu-list button.action-menu-item:not(:hover) { background: transparent; box-shadow: none; }
+@media (hover: hover) {
+  :root:root .rd-root .action-menu-list button.action-menu-item:not(:hover) { background: transparent; box-shadow: none; }
+}
+/* Touch keeps :hover on the tapped row, so its rows stay plain without asking for it. */
+@media (hover: none) {
+  :root:root .rd-root .action-menu-list button.action-menu-item { background: transparent; box-shadow: none; }
+}
