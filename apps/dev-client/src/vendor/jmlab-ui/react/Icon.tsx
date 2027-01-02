@@ -16,7 +16,7 @@ const PATHS: Record<string, string> = {
   plus: 'M12 5v14M5 12h14',
   more: 'M6 12h.01M12 12h.01M18 12h.01',
   grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01',
-  send: 'M5 12h13M13 6l6 6-6 6',
+  send: 'M21 3L10 14M21 3l-7 18-4-7-7-4z',
   sendUp: 'M12 19V5M6 11l6-6 6 6',
   attach: 'M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48',
   back: 'M15 6l-6 6 6 6',
@@ -62,6 +62,23 @@ const PATHS: Record<string, string> = {
   star: 'M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.9L12 17l-5.3 2.7 1-5.9-4.2-4.1 5.9-.9z',
   indent: 'M4 6h16M11 12h9M4 18h16M4 10l3 2-3 2z',
   outdent: 'M4 6h16M11 12h9M4 18h16M7 10l-3 2 3 2z',
+  // Button icons that replace typed characters such as −, ↑ and ▾.
+  minus: 'M5 12h14',
+  up: 'M12 19V5M6 11l6-6 6 6',
+  down: 'M12 5v14M6 13l6 6 6-6',
+  left: 'M19 12H5M11 6l-6 6 6 6',
+  right: 'M5 12h14M13 6l6 6-6 6',
+  chevronUp: 'M6 15l6-6 6 6',
+  chevronDown: 'M6 9l6 6 6-6',
+  expandAll: 'M7 9l5-5 5 5M7 15l5 5 5-5',
+  collapseAll: 'M7 4l5 5 5-5M7 20l5-5 5 5',
+  undo: 'M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11H8',
+  pause: 'M8 5v14M16 5v14',
+  stop: 'M6 6h12v12H6z',
+  fit: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8.5 9h7v6h-7z',
+  splitColumns: 'M4 5h16v14H4zM12 5v14',
+  splitRows: 'M4 5h16v14H4zM4 12h16',
+  keyboard: 'M3 6h18v12H3zM7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8 14h8',
 };
 
 export function Icon({name, label}: {name: keyof typeof PATHS | string; label?: string}) {

@@ -8,6 +8,7 @@ import { clearSelection, selectAll, selectEntry, type Selection } from './sftp-s
 import { IconChevronDown, IconColumns, IconDockBottom, IconDockLeft, IconEdit, IconEye, IconEyeOff, IconFile, IconFolder, IconFolderPlus, IconHome, IconMore, IconRefresh, IconTerminal, IconUp, IconUpload } from './icons.js';
 import { Button } from './vendor/jmlab-ui/react/Button.js';
 import { ActionMenu, type ActionMenuItem } from './vendor/jmlab-ui/react/ActionMenu.js';
+import {Icon} from './vendor/jmlab-ui/react/Icon.tsx';
 
 export interface SftpBrowserColumnProps {
   side: PaneSide;
@@ -100,7 +101,7 @@ export function SftpBrowserColumn(props: SftpBrowserColumnProps) {
   const displayPath = path === '' ? '/' : `/${path}`;
   const crumbs = sftpBreadcrumbs(path);
   const summary = summarizeSelection(displayed, selection.selected);
-  const sortMark = (key: SortKey) => sortKey === key ? (sortDir === 'asc' ? '▲' : '▼') : '';
+  const sortMark = (key: SortKey) => sortKey === key ? <Icon name={sortDir === 'asc' ? 'up' : 'down'} /> : null;
   const ariaSort = (key: SortKey) => sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
   const allSelected = displayed.length > 0 && selCount === displayed.length;
   const displayedNames = displayed.map((entry) => entry.name);
@@ -192,7 +193,7 @@ export function SftpBrowserColumn(props: SftpBrowserColumnProps) {
       {displayed.length === 0 && <li className="rd-empty-state">{files.length === 0 ? '빈 폴더입니다. 파일을 끌어다 놓으면 업로드됩니다.' : '필터와 일치하는 항목이 없습니다.'}</li>}
     </ul>
     <div className="rd-file-status" role="status">{selCount > 0
-      ? <><span className="rd-status-text">{summary.count}개 선택{summary.files > 0 ? ` · ${formatSize(summary.bytes)}` : ''}</span><span className="rd-status-actions"><Button size="sm" disabled={sftpBusy || summary.files === 0} onClick={onDownloadSelection}>다운로드</Button>{dual && <Button size="sm" disabled={sftpBusy} onClick={onMoveSelection}>다른 창으로</Button>}<Button variant="danger" size="sm" disabled={sftpBusy} onClick={onDeleteSelection}>삭제</Button><Button size="sm" onClick={() => onSetSelection(clearSelection())}>해제</Button></span></>
+      ? <><span className="rd-status-text">{summary.count}개 선택{summary.files > 0 ? ` · ${formatSize(summary.bytes)}` : ''}</span><span className="rd-status-actions"><Button aria-label="다운로드" title="다운로드" iconOnly size="sm" disabled={sftpBusy || summary.files === 0} onClick={onDownloadSelection}><Icon name="download" /></Button>{dual && <Button size="sm" disabled={sftpBusy} onClick={onMoveSelection}>다른 창으로</Button>}<Button aria-label="삭제" title="삭제" iconOnly variant="danger" size="sm" disabled={sftpBusy} onClick={onDeleteSelection}><Icon name="trash" /></Button><Button size="sm" onClick={() => onSetSelection(clearSelection())}>해제</Button></span></>
       : <><span className="rd-status-text">{listingSummary(files)}{displayed.length !== files.length ? ` · 표시 ${displayed.length} / 전체 ${files.length}` : ''}</span><span className={`rd-status-busy${sftpBusy ? ' is-busy' : ''}`}>{sftpBusy ? sftpStatus.startsWith('업로드') ? sftpStatus : '작업 중…' : ''}</span></>}</div>
   </>;
 }

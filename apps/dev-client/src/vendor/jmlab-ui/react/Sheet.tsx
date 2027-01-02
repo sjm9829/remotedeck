@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react';
+import {Icon} from './Icon.tsx';
 
 interface Props {
   open: boolean;
@@ -63,7 +64,7 @@ export function Sheet({
   id,
   variant = 'bottom',
   closeDisabled = false,
-  closeLabel = '닫기',
+  closeLabel,
   showClose = true,
   showHeader = true,
   dragToClose = false,
@@ -288,8 +289,9 @@ export function Sheet({
           <div className="ui-sheet-head-actions">
             {headerExtra}
             {showClose ? (
-              <button type="button" className="secondary small ui-sheet-close" aria-label={typeof closeLabel === 'string' ? closeLabel : '닫기'} disabled={closeDisabled} onClick={requestClose}>
-                {closeLabel}
+              <button type="button" className={`secondary small ui-sheet-close${closeLabel ? '' : ' icon-only'}`}
+                aria-label={typeof closeLabel === 'string' ? closeLabel : '닫기'} title={closeLabel ? undefined : '닫기'} disabled={closeDisabled} onClick={requestClose}>
+                {closeLabel ?? <Icon name="close" />}
               </button>
             ) : null}
           </div>

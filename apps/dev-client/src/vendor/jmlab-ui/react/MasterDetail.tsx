@@ -2,6 +2,7 @@ import {useEffect, useRef, useState, type CSSProperties, type ReactNode} from 'r
 import {MASTER_DETAIL_SPLIT_MIN} from './breakpoints.ts';
 import {useWidthAtLeast} from './useWidthAtLeast.ts';
 import {clampSplit, clearSplit, readSplit, writeSplit} from './splitSize.ts';
+import {Icon} from './Icon.tsx';
 
 interface Props {
   master: ReactNode;
@@ -154,7 +155,7 @@ export function MasterDetail({master, detail, detailLabel = '상세', className 
           {!wide ? (
             <div className="detail-pane-bar">
               <button type="button" className="secondary small detail-pane-back"
-                onClick={() => masterRef.current?.scrollIntoView({behavior: 'smooth', block: 'start'})}>↑ 목록으로</button>
+                onClick={() => masterRef.current?.scrollIntoView({behavior: 'smooth', block: 'start'})}><Icon name="up" />목록으로</button>
             </div>
           ) : null}
           {detail}

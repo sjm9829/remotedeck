@@ -1,9 +1,12 @@
 import type { KeyboardEvent } from 'react';
 import { GlassLens } from './vendor/jmlab-ui/liquid-glass/glass-lens.js';
 import { MOBILE_KEY_ROWS, type ModifierBar, type MobileKey } from './mobile-keys.js';
+import { IconPaste } from './icons.js';
+import {Icon} from './vendor/jmlab-ui/react/Icon.tsx';
 
-// Row-2 ids rendered with the larger arrow glyph size (see .rd-mkey--arrow).
-const MOBILE_ARROW_IDS = new Set(['up', 'down', 'left', 'right']);
+// Row-2 ids drawn with the shared arrow icon of the same name (see .rd-mkey--arrow).
+type ArrowId = 'up' | 'down' | 'left' | 'right';
+const isArrowId = (id: string): id is ArrowId => id === 'up' || id === 'down' || id === 'left' || id === 'right';
 
 export type MobileTerminalControlsProps = {
   hostName: string;
@@ -29,11 +32,11 @@ export function MobileTerminalControls({ hostName, tabId, mobileView, onSelectVi
         <button type="button" aria-pressed={modBar.armed.ctrl} className={`rd-mkey rd-mkey--mod${modBar.armed.ctrl ? ' is-active' : ''}${modBar.locked.ctrl ? ' is-locked' : ''}`} title={modBar.locked.ctrl ? 'Ctrl 고정됨 (누르면 해제)' : 'Ctrl (다음 키에 적용 · 두 번 누르면 고정)'} onPointerDown={(event) => { event.preventDefault(); onTapModifier('ctrl'); }}>Ctrl</button>
         <button type="button" aria-pressed={modBar.armed.alt} className={`rd-mkey rd-mkey--mod${modBar.armed.alt ? ' is-active' : ''}${modBar.locked.alt ? ' is-locked' : ''}`} title={modBar.locked.alt ? 'Alt 고정됨 (누르면 해제)' : 'Alt (다음 키에 적용 · 두 번 누르면 고정)'} onPointerDown={(event) => { event.preventDefault(); onTapModifier('alt'); }}>Alt</button>
         {MOBILE_KEY_ROWS[0].map((key) => <button key={key.id} type="button" title={key.title} aria-label={key.title} className="rd-mkey" onPointerDown={(event) => { event.preventDefault(); onPressKey(key); }}>{key.label}</button>)}
-        <button type="button" title="터미널 내용 복사" aria-label="터미널 내용 복사" className="rd-mkey rd-mkey--paste" onPointerDown={(event) => event.preventDefault()} onClick={onCopyTerminal}>복사</button>
-        <button type="button" title="클립보드 붙여넣기 (이미지 포함)" aria-label="클립보드 붙여넣기" className="rd-mkey rd-mkey--paste" onPointerDown={(event) => event.preventDefault()} onClick={onPasteClipboard}>붙임</button>
+        <button type="button" title="터미널 내용 복사" aria-label="터미널 내용 복사" className="rd-mkey rd-mkey--paste" onPointerDown={(event) => event.preventDefault()} onClick={onCopyTerminal}><Icon name="copy" /></button>
+        <button type="button" title="클립보드 붙여넣기 (이미지 포함)" aria-label="클립보드 붙여넣기" className="rd-mkey rd-mkey--paste" onPointerDown={(event) => event.preventDefault()} onClick={onPasteClipboard}><IconPaste size={18} /></button>
       </div>
       <div className="rd-mobile-keys-row">
-        {MOBILE_KEY_ROWS[1].map((key) => <button key={key.id} type="button" title={key.title} aria-label={key.title} className={`rd-mkey${MOBILE_ARROW_IDS.has(key.id) ? ' rd-mkey--arrow' : ''}`} onPointerDown={(event) => { event.preventDefault(); onPressKey(key); }} onPointerUp={onStopKeyRepeat} onPointerCancel={onStopKeyRepeat} onPointerLeave={onStopKeyRepeat}>{key.label}</button>)}
+        {MOBILE_KEY_ROWS[1].map((key) => <button key={key.id} type="button" title={key.title} aria-label={key.title} className={`rd-mkey${isArrowId(key.id) ? ' rd-mkey--arrow' : ''}`} onPointerDown={(event) => { event.preventDefault(); onPressKey(key); }} onPointerUp={onStopKeyRepeat} onPointerCancel={onStopKeyRepeat} onPointerLeave={onStopKeyRepeat}>{isArrowId(key.id) ? <Icon name={key.id} /> : key.label}</button>)}
       </div>
     </div>
   </>;

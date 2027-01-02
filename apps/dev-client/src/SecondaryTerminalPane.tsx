@@ -19,6 +19,7 @@ import { createSshUnmountCleanup } from './ssh-cleanup.js';
 import { closeRemoteSessionOnce } from './session-cleanup.js';
 import { classifyClose, isSessionGoneError, isTerminalSessionState } from './reconnect-policy.js';
 import { describeError } from './error-text.js';
+import {Icon} from './vendor/jmlab-ui/react/Icon.tsx';
 
 export interface SecondaryTerminalPaneProps {
   paneId: string;
@@ -205,10 +206,10 @@ export function SecondaryTerminalPane({
         : <span className="rd-term-subhead-title">{host.name}</span>}
       <span className="rd-term-subhead-status" data-tone={failed ? 'error' : undefined} aria-live="polite">{status}</span>
       {failed && <button type="button" className="rd-font-btn" onClick={() => { void connectRef.current(host.id); }}>다시 연결</button>}
-      <button type="button" className="rd-font-btn" disabled={!canSplit} title="이 패인 좌우 분할 (Alt+Shift+D)" onClick={() => onSplit('horizontal')}>좌우</button>
-      <button type="button" className="rd-font-btn" disabled={!canSplit} title="이 패인 상하 분할 (Alt+Shift+E)" onClick={() => onSplit('vertical')}>상하</button>
-      <button type="button" className="rd-font-btn" aria-pressed={zoomed} title="최대화 토글 (Alt+Shift+Z)" onClick={onToggleZoom}>{zoomed ? '복원' : '줌'}</button>
-      <button type="button" className="rd-font-btn" aria-label="보조 터미널 닫기" title="패인 닫기 (Alt+Shift+W)" onClick={onClose}>닫기</button>
+      <button aria-label="좌우" type="button" className="rd-font-btn" disabled={!canSplit} title="이 패인 좌우 분할 (Alt+Shift+D)" onClick={() => onSplit('horizontal')}><Icon name="splitColumns" /></button>
+      <button aria-label="상하" type="button" className="rd-font-btn" disabled={!canSplit} title="이 패인 상하 분할 (Alt+Shift+E)" onClick={() => onSplit('vertical')}><Icon name="splitRows" /></button>
+      <button aria-label={zoomed ? '복원' : '줌'} type="button" className="rd-font-btn" aria-pressed={zoomed} title="최대화 토글 (Alt+Shift+Z)" onClick={onToggleZoom}><Icon name={zoomed ? 'minimize' : 'maximize'} /></button>
+      <button type="button" className="rd-font-btn" aria-label="보조 터미널 닫기" title="패인 닫기 (Alt+Shift+W)" onClick={onClose}><Icon name="close" /></button>
     </div>
     <div className="rd-terminal-wrap" ref={mountRef} />
   </div>;

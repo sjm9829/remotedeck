@@ -804,3 +804,48 @@ dialog.ui-sheet--full[open] {
     background: color-mix(in srgb, currentColor 14%, transparent);
   }
 }
+
+/* Icon-only button (2027-01-02): one square for every button whose only
+   content is an icon, whichever component or class drew it. Embedded apps'
+   Button uses iconOnly (.ui-btn--icon) instead. */
+:root button.icon-only.icon-only {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--control-md);
+  min-width: var(--control-md);
+  height: var(--control-md);
+  min-height: var(--control-md);
+  padding: 0;
+}
+:root button.icon-only.small {
+  width: var(--control-sm);
+  min-width: var(--control-sm);
+  height: var(--control-sm);
+  min-height: var(--control-sm);
+}
+:root button.icon-only.icon-only .icon,
+:root button.ui-btn--icon > .icon { width: 18px; height: 18px; }
+:root button.ui-sheet-close.icon-only { margin-right: calc(-1 * var(--space-3)); border-color: transparent; background: transparent; box-shadow: none; }
+@media (hover: hover) {
+  :root button.ui-sheet-close.icon-only:hover:not(:disabled) { background: var(--surface-2); }
+}
+/* A header button is 32px with a 20px glyph on a desktop. */
+:root .pane-header button.icon-only.icon-only {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+}
+:root .pane-header button.icon-only.icon-only .icon { width: 20px; height: 20px; }
+@media (max-width: 767px), (pointer: coarse) {
+  :root .pane-header button.icon-only.icon-only,
+  :root button.icon-only.icon-only {
+    width: var(--control-lg);
+    min-width: var(--control-lg);
+    height: var(--control-lg);
+    min-height: var(--control-lg);
+  }
+}

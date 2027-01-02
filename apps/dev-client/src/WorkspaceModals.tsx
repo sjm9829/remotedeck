@@ -4,6 +4,7 @@ import type { SftpEntry } from './sftp-list.js';
 import { contextMenuItems, type ContextActionId } from './sftp-context-menu.js';
 import { Dialog } from './Dialog.js';
 import { SftpEditorModal } from './SftpEditorModal.js';
+import {Icon} from './vendor/jmlab-ui/react/Icon.tsx';
 import { SnippetPalette } from './SnippetPalette.js';
 import { Button } from './vendor/jmlab-ui/react/Button.js';
 
@@ -64,7 +65,7 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
   } = props;
 
   return <>
-    {textView !== null && <Dialog label="터미널 내용 복사" onCancel={onCloseTextView}><div className="rd-textview"><p className="rd-textview-hint">복사할 부분을 선택한 뒤 ‘복사’를 누르세요. 선택하지 않으면 전체를 복사합니다.</p><textarea ref={textViewRef} className="rd-textview-text" readOnly spellCheck={false} wrap="off" value={textView} aria-label="터미널 내용" /><div className="rd-modal-actions"><Button onClick={onCloseTextView}>닫기</Button><Button variant="primary" onClick={onCopyTextView}>복사</Button></div></div></Dialog>}
+    {textView !== null && <Dialog label="터미널 내용 복사" onCancel={onCloseTextView}><div className="rd-textview"><p className="rd-textview-hint">복사할 부분을 선택한 뒤 ‘복사’를 누르세요. 선택하지 않으면 전체를 복사합니다.</p><textarea ref={textViewRef} className="rd-textview-text" readOnly spellCheck={false} wrap="off" value={textView} aria-label="터미널 내용" /><div className="rd-modal-actions"><Button iconOnly aria-label="닫기" title="닫기" onClick={onCloseTextView}><Icon name="close" /></Button><Button iconOnly aria-label="복사" title="복사" variant="primary" onClick={onCopyTextView}><Icon name="copy" /></Button></div></div></Dialog>}
     {prompt && <Dialog light small label={prompt.mode === 'mkdir' ? '새 폴더 이름' : '이름 변경'} onCancel={onCancelPrompt}><label>{prompt.mode === 'mkdir' ? '새 폴더 이름' : '새 이름'}<input value={promptValue} onChange={(event) => onPromptValueChange(event.target.value)} /></label><div className="rd-modal-actions"><Button onClick={onCancelPrompt}>취소</Button><Button variant="primary" disabled={!promptValue.trim()} onClick={onRunPrompt}>확인</Button></div></Dialog>}
     {confirm && <Dialog light small label="삭제 확인" onCancel={onCancelConfirm}><p><strong>{confirm.name}</strong>을(를) 삭제할까요? {confirm.kind === 'dir' && '빈 폴더만 삭제할 수 있습니다.'}</p><div className="rd-modal-actions"><Button onClick={onCancelConfirm}>취소</Button><Button variant="danger" onClick={onConfirmDelete}>삭제</Button></div></Dialog>}
     {overwriteName && <Dialog light small label="덮어쓰기 확인" onCancel={onCancelOverwrite}><p><strong>{overwriteName}</strong> 파일을 덮어쓸까요?</p><div className="rd-modal-actions"><Button onClick={onCancelOverwrite}>취소</Button><Button variant="danger" onClick={onConfirmOverwrite}>덮어쓰기</Button></div></Dialog>}

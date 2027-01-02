@@ -1,6 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { Dialog } from './Dialog.js';
 import { Button } from './vendor/jmlab-ui/react/Button.js';
+import {Icon} from './vendor/jmlab-ui/react/Icon.tsx';
 
 export interface SftpEditorModalProps {
   filePath: string;
@@ -50,7 +51,7 @@ export function SftpEditorModal({ filePath, fileName, initialContent, loading, s
       </div>}
       <textarea className="rd-editor-textarea" aria-label="파일 내용 편집" spellCheck={false} wrap={wrap ? 'soft' : 'off'} value={content} onChange={(event) => { setContent(event.target.value); if (event.target.value !== initialContent) setConfirmDiscard(false); }} disabled={loading || saving} placeholder={loading ? '파일을 불러오는 중…' : undefined} />
       <div className="rd-modal-actions">
-        <Button onClick={requestClose}>닫기</Button>
+        <Button iconOnly aria-label="닫기" title="닫기" onClick={requestClose}><Icon name="close" /></Button>
         <Button variant="primary" disabled={loading || saving || !dirty} onClick={() => void onSave(content)}>저장 (Ctrl+S)</Button>
       </div>
     </div>

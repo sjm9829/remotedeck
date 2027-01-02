@@ -7,6 +7,7 @@ import { Dialog } from './Dialog.js';
 import { Button } from './vendor/jmlab-ui/react/Button.js';
 import { IconClose } from './icons.js';
 import { defaultPaneAlias, detectQuickLinkMode, edgePermissionBetween, type PaneLinkSlot } from './pane-link-ui.js';
+import {Icon} from './vendor/jmlab-ui/react/Icon.tsx';
 
 export interface PaneLinkModalProps {
   open: boolean;
@@ -217,12 +218,12 @@ export function PaneLinkModal({
           />
           <div className="rd-link-send-foot">
             <label className="rd-link-check"><input type="checkbox" checked={sendSubmit} onChange={(e) => setSendSubmit(e.target.checked)} /> Enter 실행</label>
-            <Button size="sm" variant="primary" disabled={busy || paused || !sendTo || sendText.trim() === ''} onClick={() => {
+            <Button aria-label="전송" title="전송" iconOnly size="sm" variant="primary" disabled={busy || paused || !sendTo || sendText.trim() === ''} onClick={() => {
               void runBusy(async () => {
                 await onSendPty(sendFrom || sendTo, sendTo, sendText, sendSubmit);
                 setSendText('');
               });
-            }}>전송</Button>
+            }}><Icon name="send" /></Button>
           </div>
         </div>
       </div>
