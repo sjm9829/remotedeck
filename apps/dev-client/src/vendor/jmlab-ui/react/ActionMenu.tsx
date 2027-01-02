@@ -1,4 +1,4 @@
-import {useEffect, useId, useRef, useState, type ReactNode} from 'react';
+import {useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import {Icon} from './Icon.tsx';
 
 export interface ActionMenuItem {
@@ -18,11 +18,37 @@ interface Props {
   triggerClassName?: string;
 }
 
+/** The part of the window a menu can show in: a scrolling parent clips it further. */
+function clipBox(node: HTMLElement): {top: number; bottom: number} {
+  let top = 0;
+  let bottom = window.innerHeight;
+  for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+    if (!/auto|scroll|hidden|clip/.test(getComputedStyle(parent).overflowY)) continue;
+    const box = parent.getBoundingClientRect();
+    top = Math.max(top, box.top);
+    bottom = Math.min(bottom, box.bottom);
+  }
+  return {top, bottom};
+}
+
 /** Accessible popup menu so cards and table rows expose one primary action cleanly. */
 export function ActionMenu({label = '추가 작업', items, disabled = false, trigger, triggerClassName = ''}: Props) {
   const [open, setOpen] = useState(false);
+  const [up, setUp] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
+
+  // A menu near the bottom edge opens upwards when there is more room above.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const root = rootRef.current;
+    if (!open || !list || !root) { setUp(false); return; }
+    const {height} = list.getBoundingClientRect();
+    const trigger = root.getBoundingClientRect();
+    const clip = clipBox(root);
+    setUp(trigger.bottom + height + 4 > clip.bottom && trigger.top - height - 4 >= clip.top);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -57,7 +83,7 @@ export function ActionMenu({label = '추가 작업', items, disabled = false, tr
         {trigger ?? <Icon name="more" />}
       </button>
       {open ? (
-        <div id={menuId} className="action-menu-list" role="menu" aria-label={label}>
+        <div ref={listRef} id={menuId} className={`action-menu-list${up ? ' opens-up' : ''}`} role="menu" aria-label={label}>
           {items.map((item) => (
             <button
               key={item.label}

@@ -1024,3 +1024,17 @@ html[data-host-overlay] .rd-session-tabs {
 @container remote-deck (max-width: 767px) {
   :root .rd-welcome-hosts { border: 1px solid var(--calm-line); }
 }
+
+/* 2027-01-02: overlays match the other apps: no blurred page behind, a light toast. */
+.rd-modal { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.rd-toast { border: 1px solid var(--calm-line); background: var(--bg); color: var(--text-strong); }
+@container remote-deck (max-width: 767px) {
+  .rd-toast { width: max-content; border-radius: var(--radius-14); white-space: normal; }
+  .rd-desktop .rd-workspace-toolbar { overflow-x: auto; scrollbar-width: none; }
+  .rd-desktop .rd-workspace-toolbar > * { flex: none; }
+  .rd-desktop .rd-workspace-toolbar button { white-space: nowrap; }
+}
+:root .rd-root .rd-quick-input-row input { border: 0; background: transparent; box-shadow: none; }
+
+/* A menu is plain rows on one sheet, not a grey block per row. */
+:root:root .rd-root .action-menu-list button.action-menu-item:not(:hover) { background: transparent; box-shadow: none; }
