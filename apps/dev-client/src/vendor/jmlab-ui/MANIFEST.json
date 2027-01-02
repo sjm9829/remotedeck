@@ -1,12 +1,12 @@
 {
   "source": "jmlab-ui",
-  "commit": "98270db84da7e5c3920b7ff2d1cb8f227b52fea4",
+  "commit": "f2843a0465afa7b87deca5f67319779047a1311b",
   "dirty": false,
   "files": {
     "check-touch-hover.mjs": "f9e04830dc305225b7dd54a64d4f866fe5f2167d086b0b874153ddab36a6d530",
     "check-vendored.mjs": "059e751bfce6a12f1619957ba0dac0429857bf842e61aa055afa19f4cd40e8d7",
     "css/app-frame.css": "76422350c1b982a53c6333e5c975c27140d7dba2931295c3a5ddc883cc2c6207",
-    "css/calm.css": "39992a265587c8b5bf4cdce5f3a617326f0f93cffb34fd147f72c13c36ba9fcb",
+    "css/calm.css": "9d970e154bac6bbe5fed4545fb44876112575af268990d55ac595901f4fec5ce",
     "css/controls.css": "6b98db59c703002ed23b0dbf975e28194cda8cf0a9239986dc45da94cc60d2b0",
     "css/flat-controls.css": "08dbceb4b9080571857913f65f91d63434043f0788236d738c16849fdf89b48a",
     "css/liquid-glass-surface.css": "99f276d927b91ae18b5e2d4e4a5af467bf418ce4682c9416accbb5f26b11d2e7",

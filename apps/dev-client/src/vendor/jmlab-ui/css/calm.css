@@ -206,3 +206,21 @@
 :root .ui-btn.ui-btn--link {
   color: var(--text);
 }
+
+/* Every select draws the same small caret and keeps the page's font: a browser's
+   own arrow and the system font differ per device (2027-01-02). */
+:root:root:root select:where(:not([multiple]):not([size])) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 28px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: right 17px center, right 12px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  font-family: inherit;
+}
+
+/* A sheet's own close button is a thumb target on a phone. */
+@media (max-width: 767px) {
+  :root:root:root .ui-sheet-head button { min-height: var(--control-lg); }
+}

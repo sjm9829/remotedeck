@@ -623,7 +623,7 @@ html[data-host-overlay] .rd-session-tabs {
   }
 }
 .rd-quick-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-fg-strong); font-weight: 600; }
-.rd-quick-addr { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-muted); font-size: 11px; line-height: normal; font-family: var(--rd-mono); }
+.rd-quick-addr { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rd-muted); font-size: 11px; line-height: normal; font-variant-numeric: tabular-nums; }
 .rd-quick-row .rd-chip { flex: 0 0 auto; }
 .rd-quick-empty { display: grid; justify-items: center; gap: 10px; padding: 26px 12px; color: var(--rd-muted); font-size: 12px; text-align: center; }
 .rd-quick-hint { flex: 0 0 auto; padding: 8px 12px; border-top: 1px solid var(--rd-border); color: var(--rd-faint); font-size: 11px; }
@@ -773,7 +773,7 @@ html[data-host-overlay] .rd-session-tabs {
      iOS zoom threshold and rows keep a comfortable touch height. */
   .rd-quick { align-items: start; padding: 8px; }
   .rd-quick-box { width: 100%; max-height: calc(100dvh - 16px); }
-  .rd-quick-input-row input { font-size: 16px; }
+  .rd-quick-input-row input { min-height: 44px; font-size: 16px; }
   .rd-quick-row { min-height: 44px; }
   /* Phones: resume rows wrap — the copy keeps its line, the timestamp drops under
      it and the two actions share the remaining width. */
