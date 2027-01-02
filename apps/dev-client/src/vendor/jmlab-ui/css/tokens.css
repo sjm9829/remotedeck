@@ -122,7 +122,7 @@
      consume these live in the "Shell grid" section of styles.css; a dragged
      width (--sidebar-w / --list-w inline on .panes) beats every default. */
   --nav-w-compact: 220px;   /* nav column fallback below 1200 px */
-  --nav-w: 252px;           /* docked sidebar default (>= 1200 px) */
+  --nav-w: 280px;           /* open sidebar default (>= 768 px) */
   --list-w-compact-min: 260px;  --list-w-compact-max: 340px;  /* list fallback below 1200 px */
   --list-w-min: 296px;          --list-w-max: 360px;          /* list default, 1200-1499 px */
   --list-w-wide-min: 300px;     --list-w-wide-max: 380px;     /* list default, >= 1500 px */
